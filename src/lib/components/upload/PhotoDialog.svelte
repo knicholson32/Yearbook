@@ -224,9 +224,12 @@
                Width comes from the photo's own shape at full height, so the picture never
                gets bars down its sides -- the dialog narrows instead. The cap leaves room for
                the controls column, otherwise this track refuses to shrink and squeezes it.
-               A very wide photo hits that cap and gets bars top and bottom, which is fine. -->
+               A very wide photo hits that cap and gets bars top and bottom, which is fine.
+               The cap has to repeat the dialog's own `min(95vw, 96rem)`: with only `95vw`,
+               a screen past ~1620px let the pane outgrow its column (its width comes from
+               height x aspect ratio) and paint over the controls. -->
           <div
-            class="photo-pane relative w-full overflow-hidden border-b lg:h-full lg:w-auto lg:min-h-0 lg:max-w-[calc(95vw-22rem)] lg:min-w-[18rem] lg:border-r lg:border-b-0 xl:max-w-[calc(95vw-24rem)]"
+            class="photo-pane relative w-full overflow-hidden border-b lg:h-full lg:w-auto lg:min-h-0 lg:max-w-[calc(min(95vw,96rem)-22rem)] lg:min-w-[18rem] lg:border-r lg:border-b-0 xl:max-w-[calc(min(95vw,96rem)-24rem)]"
             style="--tint: {image.hex}; --shape: {image.width} / {image.height}"
           >
             <!-- 128px thumbnail, blown up and blurred. It comes from the database rather
