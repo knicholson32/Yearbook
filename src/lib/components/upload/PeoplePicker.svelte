@@ -1,6 +1,7 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { Check, Plus, Search, UserPlus } from 'lucide-svelte';
+  import { firstName } from '$lib/helpers';
 
   interface Person { id: string; name: string }
   interface Family { id: string; label: string }
@@ -45,6 +46,35 @@
     if (newFamily === '' && families.length > 0) newFamily = families[0].id;
   });
 
+  /**
+   * What each person is called in the list: first name only, unless that is ambiguous.
+   *
+   * The list covers every group, so two people can share a first name -- and an ambiguous tag
+   * is a wrong tag waiting to happen. A shared first name gets the last initial ("Noah N."),
+   * and if even that collides, the full name. Search still matches the full name.
+   */
+  const labels = $derived.by(() => {
+    const key = (name: string) => name.trim().toLowerCase();
+    const initialOf = (name: string) => {
+      const parts = name.trim().split(/\s+/);
+      return parts.length > 1 ? `${firstName(name)} ${parts[parts.length - 1][0].toUpperCase()}.` : name.trim();
+    };
+    const count = (values: string[]) => {
+      const tally = new Map<string, number>();
+      for (const value of values) tally.set(key(value), (tally.get(key(value)) ?? 0) + 1);
+      return tally;
+    };
+    const firsts = count(people.map((p) => firstName(p.name)));
+    const initials = count(people.map((p) => initialOf(p.name)));
+    return new Map(
+      people.map((p) => {
+        if (firsts.get(key(firstName(p.name))) === 1) return [p.id, firstName(p.name)];
+        if (initials.get(key(initialOf(p.name))) === 1) return [p.id, initialOf(p.name)];
+        return [p.id, p.name];
+      })
+    );
+  });
+
   const matches = $derived(
     people.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()))
   );
@@ -77,6 +107,7 @@
         data-testid="person-option"
         data-person={person.id}
         aria-pressed={on}
+        title={person.name}
         class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent dark:disabled:hover:bg-transparent hover:bg-gray-200 dark:hover:bg-white/10 {on
           ? 'font-medium text-indigo-700 dark:text-indigo-300'
           : 'text-gray-700 dark:text-gray-300'}"
@@ -86,7 +117,7 @@
           : 'border-gray-300 dark:border-white/20'}">
           {#if on}<Check class="size-3" />{/if}
         </span>
-        {person.name}
+        {labels.get(person.id) ?? person.name}
       </button>
     {:else}
       <p class="px-2 py-3 text-center text-xs text-gray-400">
