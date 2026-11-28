@@ -133,7 +133,9 @@ Two things that will otherwise waste your time:
 
 - **Authentication.** Every route needs the Cloudflare Access header. Set it once with
   `Network.setExtraHTTPHeaders` → `{'cf-access-authenticated-user-email': '<a user id>'}`.
-  Without it you get a 307 to `/new-user`. The same header works with `curl` for hitting
+  Without it you get a 307 to `/new-user`. For a plain browser, set `DEV_USER_EMAIL` in
+  `.env` instead; it stands in for a missing header, behind the same local-only,
+  never-packaged gate. The same header works with `curl` for hitting
   actions and endpoints directly (add `x-sveltekit-action: true` to get an ActionResult
   back from a form action rather than a redirect).
 - **Never run `pnpm dev` on the host while the dev container is up.** Both processes write
@@ -197,6 +199,48 @@ many of the same thing — `[data-person="<id>"]`, `[data-photo="<id>"]`, `[data
 | `crop-area` | CropDialog | Draggable square; arrow keys nudge it |
 | `crop-size` | CropDialog | Size slider |
 | `crop-apply` / `crop-cancel` | CropDialog | Footer buttons |
+| `year-start` / `save-year-start` | `/profile` | Admin-only: months before January each yearbook starts |
+| `year-start-message` | `/profile` | Result of saving it, including the locked-year refusal |
+| `people-admin` | `/profile` | Admin-only list of every taggable person, across groups |
+| `admin-person-row` | `/profile` | One person in it; also `[data-person]` |
+| `admin-person-rename` / `admin-person-name` / `admin-person-rename-save` | `/profile` | Rename inline |
+| `admin-person-merge` / `merge-dialog` / `merge-into` / `merge-confirm` / `merge-swap` | `/profile` | Fold a duplicate into the person kept |
+| `admin-person-delete` / `delete-person-confirm` | `/profile` | Remove (absent for people with accounts) |
+| `people-admin-message` | `/profile` | Result of the last people action |
+| `book-span` | `/upload`, `/years/[year]` | "Dec 2025 – Nov 2026", only when the book does not start in January |
+
+### Yearbooks that do not start in January
+
+`years.startOffset` (0-11, admin-only on `/profile`) is how many months before January each
+book starts. With 1, the 2026 book runs December 2025 to November 2026.
+
+**Months are stored by calendar month number, in the book they belong to.** December 2025 in
+the 2026 book is `Month { yearId: 2026, month: 12 }` and lives at `/upload/2026/12`. All the
+conversions are in `$lib/yearbook/calendar.ts` -- `bookYearOf` for filing a capture date,
+`calendarYearOf` for labels and the misfiled comparison, `bookPosition`/`bookMonths` for order,
+`stepMonth` for arrows. Never do `data.year + Math.floor(index / 12)` by hand again; it is
+wrong for every offset but 0. The offset reaches every page as `data.yearOffset` from the
+root layout.
+
+Anything that takes a year from a person (the pending queue's inputs, the photo dialog's
+picker) takes a **calendar** year and converts; anything that takes one from a URL takes the
+book's.
+
+Changing the offset **moves Month rows between books** (`$lib/server/yearbook/offset.ts`) so
+every photo keeps its calendar month; captions travel with the row. It refuses with 423 if
+any book it would touch is published or locked.
+
+### Managing tagged people
+
+The Tagged people panel on `/profile` (admins only) renames, merges and removes anyone in any
+group. The actions are in `$lib/server/people/admin.ts`, spread into the profile route, and
+each calls `requireAdmin` itself because any user can post to that route.
+
+A merge folds the duplicate into the person kept: their tags move across (`connect`, so a
+photo tagged with both keeps one), and the duplicate is deleted. **The duplicate may not have
+an account** -- moving a sign-in would change which group's photos that person sees -- so
+the dialog offers to swap direction instead. Merging is allowed in frozen years: no photo or
+book changes, only the person list.
 
 ### The book page follows the theme
 

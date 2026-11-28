@@ -6,6 +6,8 @@ import { familyLabel } from '$lib/server/export/naming';
 import { photoActions } from '$lib/server/image/photoActions';
 import { prisma } from '$lib/server/db';
 import { yearLockReason } from '$lib/server/yearbook/lock';
+import * as settings from '$lib/server/settings';
+import { calendarYearOf } from '$lib/yearbook/calendar';
 
 export const load = async ({ params, locals }) => {
   const user = requireAdmin(locals.user);
@@ -13,6 +15,9 @@ export const load = async ({ params, locals }) => {
   const parsed = parseYearMonth(params.year, params.month);
   if (parsed === null) error(404, 'No such month');
   const { year, month } = parsed;
+
+  // The calendar year this month falls in, which is what a capture date is compared with.
+  const filedYear = calendarYearOf(year, month, await settings.get('years.startOffset'));
 
   // Published and locked years are frozen for admins too; unpublishing or unlocking is the
   // way back in.
@@ -95,7 +100,7 @@ export const load = async ({ params, locals }) => {
       capturedYear,
       capturedMonth,
       misfiled:
-        !image.dateWarningDismissed && (capturedYear !== year || capturedMonth !== month),
+        !image.dateWarningDismissed && (capturedYear !== filedYear || capturedMonth !== month),
       // Always true for an admin, but read through the same helper the rest of the app
       // uses rather than hardcoded, so one place decides who may edit what.
       canManage: !locked && canManageImage(user, person.family.id),

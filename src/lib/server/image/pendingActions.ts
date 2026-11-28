@@ -13,6 +13,8 @@ import { UPLOADER_SELECT, canManageImage, visibleImagesWhere } from '$lib/server
 import { deleteImages } from '$lib/server/image';
 import { ensureMonth, isValidMonth, isValidYear } from '$lib/server/month';
 import { LOCKED_MESSAGE, isImageLocked, isYearLocked } from '$lib/server/yearbook/lock';
+import * as settings from '$lib/server/settings';
+import { bookYearOf, bookYearOfDate } from '$lib/yearbook/calendar';
 
 /** Confirm the caller may touch this photo. */
 const authorize = async (locals: App.Locals, id: string) => {
@@ -53,11 +55,15 @@ export const pendingActions = ({ allGroups = false }: PendingActionOptions = {})
 
     const denied = await authorize(locals, id);
     if (denied !== null) return denied;
+
+    // The form names a calendar month ("December 2025"); file it in the book that month
+    // belongs to, which differs when the yearbook does not start in January.
+    const book = bookYearOf(year, month, await settings.get('years.startOffset'));
     // Where it is going, as well as where it is now.
-    if (await isYearLocked(year)) return fail(423, { message: LOCKED_MESSAGE });
+    if (await isYearLocked(book)) return fail(423, { message: LOCKED_MESSAGE });
 
     try {
-      const monthId = await ensureMonth(year, month);
+      const monthId = await ensureMonth(book, month);
       const last = await prisma.image.findFirst({
         where: { monthId },
         orderBy: { sort: 'desc' },
@@ -91,14 +97,16 @@ export const pendingActions = ({ allGroups = false }: PendingActionOptions = {})
       select: { id: true, date: true, ...UPLOADER_SELECT }
     });
 
+    const offset = await settings.get('years.startOffset');
     let filed = 0;
     try {
       for (const image of images) {
         if (!canManageImage(locals.user, image.uploadedBy.person.familyId)) continue;
         if (await isImageLocked(image.id)) continue;
         const taken = new Date(image.date * 1000);
-        if (await isYearLocked(taken.getUTCFullYear())) continue;
-        const monthId = await ensureMonth(taken.getUTCFullYear(), taken.getUTCMonth() + 1);
+        const book = bookYearOfDate(taken, offset);
+        if (await isYearLocked(book)) continue;
+        const monthId = await ensureMonth(book, taken.getUTCMonth() + 1);
         const last = await prisma.image.findFirst({
           where: { monthId },
           orderBy: { sort: 'desc' },

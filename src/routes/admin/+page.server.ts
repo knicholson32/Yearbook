@@ -4,6 +4,7 @@ import { getKnownYears } from '$lib/server/month';
 import { groupCounts, imageCount, peopleCounts, pendingCount } from '$lib/server/export/stats';
 import { prisma } from '$lib/server/db';
 import * as settings from "$lib/server/settings"
+import { compareMonths, currentBookYear } from '$lib/yearbook/calendar';
 
 export const load = async ({ locals, url }) => {
   const user = requireAdmin(locals.user);
@@ -14,7 +15,8 @@ export const load = async ({ locals, url }) => {
   // Default to the current year rather than the newest one on record: a stray photo filed
   // into a future year would otherwise make the dashboard open on an almost empty page.
   const requested = Number(url.searchParams.get('year'));
-  const thisYear = new Date().getFullYear();
+  const offset = await settings.get('years.startOffset');
+  const thisYear = currentBookYear(offset);
   const year = Number.isInteger(requested) && requested > 0
     ? requested
     : years.includes(thisYear)
@@ -53,7 +55,9 @@ export const load = async ({ locals, url }) => {
     people,
     groups,
     pending,
-    months: months.map((m) => ({ month: m.month, count: m._count.images }))
+    months: months
+      .map((m) => ({ month: m.month, count: m._count.images }))
+      .sort((a, b) => compareMonths(a.month, b.month, offset))
   };
 };
 

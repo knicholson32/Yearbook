@@ -7,6 +7,7 @@
   import * as Popover from "$lib/components/ui/popover/index.js";
   import { Button } from "$lib/components/ui/button/index.js";
   import { cn } from "$lib/utils.js";
+  import { firstName } from "$lib/helpers";
   import Avatar from "$lib/components/Avatar.svelte";
   import { invalidateAll } from "$app/navigation";
   import { Trash2, UserPlus, ShieldCheck } from "lucide-svelte";
@@ -14,7 +15,9 @@
   import * as Dialog from "$lib/components/ui/dialog";
   import CropDialog, { type Rect } from "$lib/components/CropDialog.svelte";
   import { Crop } from "lucide-svelte";
-  import { basicPlural } from "$lib/helpers";
+  import { basicPlural, monthsFull } from "$lib/helpers";
+  import { OFFSET_MAX, OFFSET_MIN, bookSpan, currentBookYear } from "$lib/yearbook/calendar";
+  import PeopleAdmin from "$lib/components/admin/PeopleAdmin.svelte";
   import { applyResult, submitWithProgress } from "$lib/upload";
 
   import type { PageProps } from './$types';
@@ -25,10 +28,28 @@
     import { enhance } from "$app/forms";
   let { data, form }: PageProps = $props();
 
+  // When each yearbook starts. Seeded in an effect so a save (or someone else's) reloads it.
+  let yearStart = $state(0);
+  $effect.pre(() => {
+    yearStart = data.yearOffset;
+  });
+  let yearStartMessage = $state<string | null>(null);
+  let yearStartError = $state(false);
+  /** The book being filled in now, so the explanation uses a year that means something. */
+  const exampleYear = $derived(currentBookYear(data.yearOffset));
+  /** January, then December back round to February: each is "months before January". */
+  const startOptions = Array.from({ length: OFFSET_MAX - OFFSET_MIN + 1 }, (_, offset) => ({
+    offset,
+    label:
+      offset === 0
+        ? 'January (calendar year)'
+        : `${monthsFull[12 - offset]} of the year before`
+  }));
+
   /** First names of everyone in the group, for the header line. */
   const groupLabel = $derived(
     data.group.length > 0
-      ? data.group.map((p) => p.name.split(' ')[0]).join(', ')
+      ? data.group.map((p) => firstName(p.name)).join(', ')
       : 'No group yet'
   );
 
@@ -352,6 +373,60 @@
         />
 
         <Button type="submit" data-testid="save-photos-per-month">Save</Button>
+      </form>
+
+      <!-- Admins only: changing it moves months between books, so it is the household's call. -->
+      <form
+        method="POST"
+        action="?/setYearStart"
+        use:enhance={() => async ({ result }) => {
+          yearStartError = result.type === 'failure';
+          const payload =
+            result.type === 'failure' || result.type === 'success'
+              ? (result.data as { message?: string } | undefined)
+              : undefined;
+          yearStartMessage = payload?.message ?? (yearStartError ? 'Could not save that' : null);
+          // `invalidateAll` rather than `update()`, for the same reason as the admins panel:
+          // `form` is shared by every action here and would print this under another card.
+          await invalidateAll();
+        }}
+        class="flex flex-wrap items-end gap-4 border-b border-gray-900/10 px-4 py-4 sm:px-8 dark:border-white/10"
+      >
+        <div class="grow basis-72">
+          <label for="year-start" class="block text-sm font-medium text-gray-900 dark:text-white">
+            Yearbook starts in
+          </label>
+          <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            A yearbook can start before January, so it is finished in time to hand out. With
+            December, the {exampleYear} yearbook runs from December {exampleYear - 1} to November {exampleYear}.
+            Photos already filed keep their month and move to the right yearbook.
+          </p>
+          <p class="mt-1 text-sm text-gray-500 dark:text-gray-400" data-testid="year-start-preview">
+            The {exampleYear} yearbook: <span class="font-medium text-gray-900 dark:text-white">{bookSpan(exampleYear, yearStart)}</span>
+          </p>
+          {#if yearStartMessage !== null}
+            <p
+              class="mt-1 text-sm {yearStartError ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}"
+              data-testid="year-start-message"
+            >
+              {yearStartMessage}
+            </p>
+          {/if}
+        </div>
+
+        <select
+          id="year-start"
+          name="offset"
+          data-testid="year-start"
+          bind:value={yearStart}
+          class="w-64 rounded-md bg-white px-3 py-1.5 text-sm text-gray-900 outline outline-gray-300 focus:outline-2 focus:outline-sky-500 dark:bg-white/5 dark:text-white dark:outline-white/10"
+        >
+          {#each startOptions as option (option.offset)}
+            <option value={option.offset} class="dark:bg-gray-800">{option.label}</option>
+          {/each}
+        </select>
+
+        <Button type="submit" data-testid="save-year-start" disabled={yearStart === data.yearOffset}>Save</Button>
       </form>
     {/if}
     <form
@@ -688,6 +763,8 @@
         </p>
       {/if}
     </div>
+
+    <PeopleAdmin people={data.allPeople} />
   </div>
 {/if}
 

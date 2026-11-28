@@ -5,6 +5,7 @@
   import { ChevronLeft, ChevronRight, Inbox } from 'lucide-svelte';
   import ExportButton from '$lib/components/admin/ExportButton.svelte';
   import Avatar from '$lib/components/Avatar.svelte';
+  import { bookMonths, bookSpan, carriedYear } from '$lib/yearbook/calendar';
   import { enhance } from '$app/forms';
   import { BookOpen, Eye, EyeOff, BookMarked, Check, Lock, LockOpen } from 'lucide-svelte';
 
@@ -45,6 +46,7 @@
       <p class="mt-1 text-sm text-gray-500 dark:text-gray-400" data-testid="year-total">
         {data.total}
         {basicPlural('photo', data.total)} across every group in {data.year}
+        {#if data.yearOffset !== 0}({bookSpan(data.year, data.yearOffset)}){/if}
       </p>
     </div>
 
@@ -333,15 +335,19 @@
   <!-- Months -->
   <h2 class="mt-8 mb-2 text-base font-semibold text-gray-900 dark:text-white">Months</h2>
   <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-    {#each monthNames as name, index (name)}
-      {@const count = countFor(index + 1)}
+    {#each bookMonths(data.yearOffset) as month (month)}
+      {@const count = countFor(month)}
+      {@const carried = carriedYear(data.year, month, data.yearOffset)}
       <a
-        href="/admin/{data.year}/{index + 1}"
+        href="/admin/{data.year}/{month}"
         data-testid="admin-month"
-        data-month={index + 1}
+        data-month={month}
         class="flex items-center justify-between rounded-lg bg-white px-4 py-3 shadow-xs outline outline-gray-900/10 hover:outline-sky-500 dark:bg-white/5 dark:outline-white/10 dark:hover:outline-sky-400"
       >
-        <span class="text-sm font-medium text-gray-900 dark:text-white">{name}</span>
+        <span class="text-sm font-medium text-gray-900 dark:text-white">
+          {monthNames[month - 1]}
+          {#if carried !== null}<span class="text-xs font-normal text-gray-400">{carried}</span>{/if}
+        </span>
         <span class="text-sm tabular-nums text-gray-500 dark:text-gray-400">{count}</span>
       </a>
     {/each}

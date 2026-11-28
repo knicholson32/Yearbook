@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { buildInfo } from '$lib/server/build';
+import * as settings from '$lib/server/settings';
 
 export const load = async ({ locals, url }) => {
   const { user, email } = locals;
@@ -10,6 +11,11 @@ export const load = async ({ locals, url }) => {
     user,
     email,
     // Constant for the life of the process; shown in the About dialog.
-    build: buildInfo
+    build: buildInfo,
+    /**
+     * Months before January each yearbook starts. Every page that names, orders or steps
+     * through months needs it, so it travels with the layout rather than each page's load.
+     */
+    yearOffset: await settings.get('years.startOffset')
   };
 };

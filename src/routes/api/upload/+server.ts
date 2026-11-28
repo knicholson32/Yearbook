@@ -6,6 +6,8 @@ import { ensureMonth, isValidMonth, isValidYear } from '$lib/server/month';
 import { findDuplicate } from '$lib/server/image/duplicates';
 import { LOCKED_MESSAGE, isYearLocked } from '$lib/server/yearbook/lock';
 import { MAX_UPLOAD_MB } from '$lib/limits';
+import * as settings from '$lib/server/settings';
+import { bookYearOfDate } from '$lib/yearbook/calendar';
 
 /**
  * Upload one photo into a month.
@@ -132,7 +134,10 @@ export const POST = async ({ request, locals }) => {
     select: { date: true }
   });
   const taken = stored === null ? null : new Date(stored.date * 1000);
-  const takenYear = taken?.getUTCFullYear();
+  // The book the capture date belongs to, not its calendar year: with a December start,
+  // a photo from December 2025 belongs in the 2026 book.
+  const offset = await settings.get('years.startOffset');
+  const takenYear = taken === null ? null : bookYearOfDate(taken, offset);
   const takenMonth = taken === null ? null : taken.getUTCMonth() + 1;
 
   // Only file automatically when the photo itself says when it was taken. Falling back to

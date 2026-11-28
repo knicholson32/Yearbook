@@ -2,9 +2,10 @@
   import { enhance } from '$app/forms';
   import { invalidateAll, replaceState } from '$app/navigation';
   import { page } from '$app/state';
-  import { monthsFull, basicPlural, joinWithLimit } from '$lib/helpers';
+  import { monthsFull, basicPlural, joinWithLimit, firstName } from '$lib/helpers';
   import Dropzone from '$lib/components/upload/Dropzone.svelte';
   import PhotoDialog from '$lib/components/upload/PhotoDialog.svelte';
+  import { monthLabel, stepMonth } from '$lib/yearbook/calendar';
   import { ArrowLeft, CalendarClock, ChevronLeft, ChevronRight, MessageSquareText, Users, Lock, CircleCheck } from 'lucide-svelte';
 
   interface Props {
@@ -58,7 +59,9 @@
   };
 
   const open = $derived(data.images.find((i) => i.id === openId) ?? null);
-  const title = $derived(`${monthsFull[data.month - 1]} ${data.year}`);
+  // The calendar month, which differs from the book's year for a carried-over month:
+  // month 12 of the 2026 book is "December 2025" when books start in December.
+  const title = $derived(monthLabel(data.year, data.month, data.yearOffset));
 
   // `sizes` has to track the column count, not merely be close to it: the browser lays a
   // srcset image out at whatever this claims, so a stale value picks the wrong candidate and
@@ -74,11 +77,9 @@
     ].join(', ')
   );
 
-  // Wrap around the year boundary so you can walk the whole calendar from here.
+  // Walks the calendar, carrying on into the next book past this one's last month.
   const step = (delta: number) => {
-    const index = data.month - 1 + delta;
-    const year = data.year + Math.floor(index / 12);
-    const month = ((index % 12) + 12) % 12 + 1;
+    const { year, month } = stepMonth(data.year, data.month, delta, data.yearOffset);
     return `/upload/${year}/${month}`;
   };
 </script>
@@ -280,7 +281,7 @@
             {#if image.includes.length > 0}
               <p class="flex items-center gap-1 text-xs text-gray-600 dark:text-gray-300">
                 <Users class="size-3 shrink-0" />
-                <span class="truncate">{joinWithLimit(image.includes.map((p) => p.name.split(' ')[0]), 3)}</span>
+                <span class="truncate">{joinWithLimit(image.includes.map((p) => firstName(p.name)), 3)}</span>
               </p>
             {:else}
               <p class="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-500">

@@ -3,7 +3,7 @@
  * labelled with exactly the group name the admin clicked on.
  */
 
-import { monthsFull } from '$lib/helpers';
+import { firstName, monthsFull } from '$lib/helpers';
 
 export const MONTH_NAMES = monthsFull;
 
@@ -17,7 +17,7 @@ export const MONTH_NAMES = monthsFull;
  */
 export const familyLabel = (people: { name: string }[], familyId: string): string => {
 	const names = people
-		.map((person) => person.name.split(' ')[0])
+		.map((person) => firstName(person.name))
 		.filter((name) => name.length > 0);
 
 	if (names.length === 0) return `Group ${familyId.slice(0, 8)}`;

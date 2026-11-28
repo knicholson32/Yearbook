@@ -4,6 +4,8 @@
   import * as Dialog from '$lib/components/ui/dialog';
   import PeoplePicker from './PeoplePicker.svelte';
   import { srcsetFor } from '$lib/image';
+  import { page } from '$app/state';
+  import { bookYearOf, calendarYearOf, monthLabel, stepMonth } from '$lib/yearbook/calendar';
   import { dateToDateStringFormMonthDayYear, monthsFull } from '$lib/helpers';
   import { CalendarClock, Camera, ChevronLeft, ChevronRight, MapPin, Trash2 } from 'lucide-svelte';
 
@@ -123,25 +125,31 @@
    */
   const previewSrcset = $derived(image === null ? '' : srcsetFor(image.id, image.width, 768));
 
-  /** Step a month, wrapping across the year boundary. */
-  const step = (delta: number) => {
-    const index = month - 1 + delta;
-    return { year: year + Math.floor(index / 12), month: (((index % 12) + 12) % 12) + 1 };
-  };
+  /**
+   * Months before January each book starts, from the root layout. `year`/`month` are a book's
+   * coordinates (what the URL and `moveToMonth` take); people think in calendar months, so
+   * labels and the picker convert.
+   */
+  const offset = $derived((page.data.yearOffset as number | undefined) ?? 0);
+
+  /** Step a calendar month, carrying on into the neighbouring book at either end. */
+  const step = (delta: number) => stepMonth(year, month, delta, offset);
 
   const previous = $derived(step(-1));
   const next = $derived(step(1));
-  const label = (m: { year: number; month: number }) => monthsFull[m.month - 1] + ' ' + m.year;
+  const label = (m: { year: number; month: number }) => monthLabel(m.year, m.month, offset);
 
   // Bound to the picker, reseeded from the month in view whenever a photo is opened.
   // Seeded in an effect rather than the initialiser, which would capture only the first
   // value of `year`/`month` and leave the picker stale after navigating months.
+  // The picker's year is the *calendar* year; the book it lands in is worked out on submit.
   let pickYear = $state(0);
   let pickMonth = $state(1);
   $effect.pre(() => {
-    pickYear = year;
+    pickYear = calendarYearOf(year, month, offset);
     pickMonth = month;
   });
+  const pickBookYear = $derived(bookYearOf(pickYear, pickMonth, offset));
 
   /**
    * Follow the photo to wherever it landed, rather than just closing. The action reports
@@ -375,6 +383,8 @@
                 <!-- The arrows cover the common nudge; this covers everything else. -->
                 <form method="POST" action="?/moveToMonth" use:enhance={moveHandler} class="mt-1.5 flex gap-1.5">
                   <input type="hidden" name="id" value={image.id} />
+                  <!-- The visible year is a calendar year; the action takes the book's. -->
+                  <input type="hidden" name="year" value={pickBookYear} />
                   <select
                     name="month"
                     bind:value={pickMonth}
@@ -386,7 +396,6 @@
                     {/each}
                   </select>
                   <input
-                    name="year"
                     type="number"
                     bind:value={pickYear}
                     aria-label="Year"
@@ -395,7 +404,7 @@
                   <button
                     type="submit"
                     data-testid="move-apply"
-                    disabled={pickYear === year && pickMonth === month}
+                    disabled={pickBookYear === year && pickMonth === month}
                     class="rounded-md bg-gray-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-gray-700 disabled:opacity-40 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
                   >
                     Move

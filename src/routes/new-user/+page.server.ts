@@ -1,4 +1,5 @@
 import { prisma } from '$lib/server/db';
+import { firstName } from '$lib/helpers';
 import { redirect } from '@sveltejs/kit';
 import { gravatarHash, setGravatarProfileImage, setPersonProfileImage } from '$lib/server/image/profile';
 
@@ -15,7 +16,7 @@ export const load = async ({ parent, url, fetch, request }) => {
   const familiesRaw = await prisma.family.findMany({ include: { people: true } });
   const persons = (await prisma.person.findMany({ include: { user: true } })).filter((p) => p.user === null);
 
-  const families = familiesRaw.flatMap((f) => { return { value: f.id, label: (f.people.map((p) => p.name.split(' ')[0])).join(', ') } });
+  const families = familiesRaw.flatMap((f) => { return { value: f.id, label: (f.people.map((p) => firstName(p.name))).join(', ') } });
 
   families.push({ value: 'new', label: 'New Group' });
 

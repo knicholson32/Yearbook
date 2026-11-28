@@ -1,4 +1,5 @@
 import { prisma } from '$lib/server/db';
+import { firstName } from '$lib/helpers';
 import { fail } from '@sveltejs/kit';
 import { cropImages, deleteImages, getImageFolder } from '$lib/server/image';
 import { setPersonProfileImage } from '$lib/server/image/profile';
@@ -6,12 +7,15 @@ import { detectFormat } from '$lib/server/image/format';
 import fs from 'node:fs';
 import * as settings from '$lib/server/settings';
 import { isAdmin, requireAdmin } from '$lib/server/auth';
+import { listPeople, peopleAdminActions } from '$lib/server/people/admin';
+import { FrozenYearsError, changeYearOffset } from '$lib/server/yearbook/offset';
+import { OFFSET_MAX, OFFSET_MIN } from '$lib/yearbook/calendar';
 
 export const load = async ({ locals }) => {
   const familiesRaw = await prisma.family.findMany({ include: { people: true } });
   const families = familiesRaw.map((f) => ({
     value: f.id,
-    label: f.people.map((p) => p.name.split(' ')[0]).join(', ') || 'Unnamed group'
+    label: f.people.map((p) => firstName(p.name)).join(', ') || 'Unnamed group'
   }));
 
   // Everyone in the signed-in user's group, so they can be managed from here.
@@ -94,6 +98,8 @@ export const load = async ({ locals }) => {
 
   return {
     accounts,
+    /** Everyone who can be tagged, across every group, for the admin's people panel. */
+    allPeople: isAdmin(locals.user) ? await listPeople() : [],
     families,
     group,
     monthColumns,
@@ -122,6 +128,44 @@ const inGroup = async (locals: App.Locals, personId: string) => {
 };
 
 export const actions = {
+  ...peopleAdminActions,
+
+  /**
+   * When each yearbook starts, as months before January. Admins only.
+   *
+   * Moves months that change book so every photo keeps its calendar month -- see
+   * `$lib/server/yearbook/offset`. Refused while a book it would change is published or locked.
+   */
+  setYearStart: async ({ request, locals }) => {
+    const data = await request.formData();
+    requireAdmin(locals.user);
+
+    const offset = Number(data.get('offset'));
+    if (!Number.isInteger(offset) || offset < OFFSET_MIN || offset > OFFSET_MAX) {
+      return fail(400, { message: 'Pick a month for the yearbook to start in' });
+    }
+
+    try {
+      const change = await changeYearOffset(offset);
+      return {
+        message:
+          change.moved === 0
+            ? 'Saved'
+            : `Saved. Moved ${change.moved} ${change.moved === 1 ? 'month' : 'months'} into the right yearbook.`
+      };
+    } catch (e) {
+      if (e instanceof FrozenYearsError) {
+        return fail(423, {
+          message: `This would move months in or out of ${e.years.join(', ')}, which ${
+            e.years.length === 1 ? 'is' : 'are'
+          } published or locked. Unpublish and unlock ${e.years.length === 1 ? 'it' : 'them'} first.`
+        });
+      }
+      console.log('Error changing the yearbook start', e);
+      return fail(500, { message: 'Could not change the start month. See logs.' });
+    }
+  },
+
   // Site-wide rather than per-person: the Settings table is keyed by name alone, with no user
   // column. Everyone in the household sees the same grid.
   setMonthColumns: async ({ request, locals }) => {

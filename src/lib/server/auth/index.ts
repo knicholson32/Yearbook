@@ -160,10 +160,15 @@ export const getSession = async (event: RequestEvent) => {
 
   if (token === null || token === '') {
     if (!mayTrustEmailHeader(event)) error(403, 'Access denied');
-    const email = event.request.headers.get('cf-access-authenticated-user-email');
+    // `DEV_USER_EMAIL` stands in for the header so a plain browser can sign in during local
+    // testing. It sits behind the same gate as the header -- local address, never the
+    // packaged image -- so it grants nothing the header did not already.
+    const email =
+      event.request.headers.get('cf-access-authenticated-user-email') ||
+      env.DEV_USER_EMAIL ||
+      null;
     console.warn(
-      `No Access token on a local request; trusting the email header (${email ?? 'none'}). ` +
-        'This never happens in the packaged image.'
+      `No Access token on a local request; trusting the email header (${email ?? 'none'}).`
     );
     return { email, user: email === null ? null : await lookupUser(email) };
   }

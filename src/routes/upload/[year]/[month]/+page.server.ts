@@ -1,15 +1,21 @@
 import { error, fail } from '@sveltejs/kit';
 import { prisma } from '$lib/server/db';
+import { firstName } from '$lib/helpers';
 import { UPLOADER_SELECT, canManageImage, visibleImagesWhere } from '$lib/server/auth';
 import { photoActions } from '$lib/server/image/photoActions';
 import { ensureMonth, parseYearMonth } from '$lib/server/month';
 import * as settings from '$lib/server/settings';
+import { calendarYearOf } from '$lib/yearbook/calendar';
 import { LOCKED_MESSAGE, isYearLocked, lockedYears, yearLockReason } from '$lib/server/yearbook/lock';
 
 export const load = async ({ params, locals }) => {
   const parsed = parseYearMonth(params.year, params.month);
   if (parsed === null) error(404, 'No such month');
   const { year, month } = parsed;
+
+  // The calendar year this month falls in, which is what a capture date is compared with.
+  // With a December start, month 12 of the 2026 book is December 2025.
+  const filedYear = calendarYearOf(year, month, await settings.get('years.startOffset'));
 
   const row = await prisma.month.findUnique({
     where: { yearId_month: { yearId: year, month } },
@@ -93,13 +99,13 @@ export const load = async ({ params, locals }) => {
         capturedYear,
         capturedMonth,
         misfiled:
-          !image.dateWarningDismissed && (capturedYear !== year || capturedMonth !== month)
+          !image.dateWarningDismissed && (capturedYear !== filedYear || capturedMonth !== month)
       };
     }),
     people,
     families: families.map((f) => ({
       id: f.id,
-      label: f.people.map((p) => p.name.split(' ')[0]).join(', ') || 'Unnamed family'
+      label: f.people.map((p) => firstName(p.name)).join(', ') || 'Unnamed family'
     }))
   };
 };

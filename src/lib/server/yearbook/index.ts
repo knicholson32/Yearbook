@@ -13,6 +13,20 @@
 import { prisma } from '$lib/server/db';
 import { coverPhotos, planMonth, type LayoutPhoto } from '$lib/yearbook/layout';
 import sharp from 'sharp';
+import * as settings from '$lib/server/settings';
+import { bookPosition } from '$lib/yearbook/calendar';
+
+/**
+ * Put photos into the book's reading order. The query orders by calendar month number, which
+ * is only the book's order when it starts in January; a stable sort on the month's position
+ * keeps the manual order within each month.
+ */
+const inBookOrder = <T extends { month?: { month: number } | null }>(photos: T[], offset: number): T[] =>
+	offset === 0
+		? photos
+		: [...photos].sort(
+				(a, b) => bookPosition(a.month?.month ?? 1, offset) - bookPosition(b.month?.month ?? 1, offset)
+			);
 
 /**
  * Embedded cover thumbnails, keyed by `id:updatedAt` so a re-cropped or rebuilt photo gets a
@@ -63,12 +77,15 @@ const PHOTO_SELECT = {
  * Pending photos are excluded. They have no month, so there is nowhere in the book to put
  * them -- and a year is not really finished while any are still sitting unfiled.
  */
-const yearPhotos = async (year: number): Promise<LayoutPhoto[]> =>
-	await prisma.image.findMany({
-		where: { month: { yearId: year } },
-		orderBy: [{ month: { month: 'asc' } }, { sort: 'asc' }, { date: 'asc' }],
-		select: { ...PHOTO_SELECT, month: { select: { month: true } } }
-	});
+const yearPhotos = async (year: number, offset: number): Promise<LayoutPhoto[]> =>
+	inBookOrder(
+		await prisma.image.findMany({
+			where: { month: { yearId: year } },
+			orderBy: [{ month: { month: 'asc' } }, { sort: 'asc' }, { date: 'asc' }],
+			select: { ...PHOTO_SELECT, month: { select: { month: true } } }
+		}),
+		offset
+	);
 
 /** Covers for the shelf, newest first. */
 export const publishedYears = async () => {
@@ -79,11 +96,14 @@ export const publishedYears = async () => {
 	});
 
 	// One query for the photos of every published year, rather than one per year.
-	const photos = await prisma.image.findMany({
-		where: { month: { yearId: { in: years.map((year) => year.id) } } },
-		orderBy: [{ month: { month: 'asc' } }, { sort: 'asc' }, { date: 'asc' }],
-		select: { ...PHOTO_SELECT, month: { select: { yearId: true } } }
-	});
+	const photos = inBookOrder(
+		await prisma.image.findMany({
+			where: { month: { yearId: { in: years.map((year) => year.id) } } },
+			orderBy: [{ month: { month: 'asc' } }, { sort: 'asc' }, { date: 'asc' }],
+			select: { ...PHOTO_SELECT, month: { select: { yearId: true, month: true } } }
+		}),
+		await settings.get('years.startOffset')
+	);
 
 	// Four is enough to suggest the year without the cover becoming a grid itself.
 	const covers = new Map(
@@ -152,7 +172,8 @@ export const publishedYearbook = async (year: number) => {
 
 	if (row === null || !row.published) return null;
 
-	const photos = await yearPhotos(year);
+	const offset = await settings.get('years.startOffset');
+	const photos = await yearPhotos(year, offset);
 
 	// Grouped in place: the query already ordered them, so this only has to split.
 	const byMonth = new Map<number, LayoutPhoto[]>();
@@ -164,7 +185,7 @@ export const publishedYearbook = async (year: number) => {
 	}
 
 	const months = [...byMonth.entries()]
-		.sort(([a], [b]) => a - b)
+		.sort(([a], [b]) => bookPosition(a, offset) - bookPosition(b, offset))
 		.map(([month, monthPhotos]) => planMonth(month, monthPhotos));
 
 	return {

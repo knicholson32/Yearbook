@@ -17,6 +17,8 @@ import { UPLOADER_SELECT, canManageImage } from '$lib/server/auth';
 import { deleteImages } from '$lib/server/image';
 import { ensureMonth, parseYearMonth } from '$lib/server/month';
 import { LOCKED_MESSAGE, isImageLocked, isYearLocked } from '$lib/server/yearbook/lock';
+import * as settings from '$lib/server/settings';
+import { bookYearOf } from '$lib/yearbook/calendar';
 
 /** Load an image and confirm the caller is allowed to change it. */
 const authorize = async (locals: App.Locals, imageId: string) => {
@@ -199,13 +201,14 @@ export const photoActions = {
     // Group by the month each photo's own date lands in, so one action can scatter a mixed
     // drop across several months.
     const byMonth = new Map<string, { year: number; month: number; ids: string[] }>();
+    const offset = await settings.get('years.startOffset');
     for (const image of images) {
       if (!canManageImage(locals.user, image.uploadedBy.person.familyId)) continue;
       // Both ends: a photo cannot leave a published book, nor drop into one.
       if (await isImageLocked(image.id)) continue;
       const taken = new Date(image.date * 1000);
-      const year = taken.getUTCFullYear();
       const month = taken.getUTCMonth() + 1;
+      const year = bookYearOf(taken.getUTCFullYear(), month, offset);
       const key = `${year}-${month}`;
       const bucket = byMonth.get(key) ?? { year, month, ids: [] };
       bucket.ids.push(image.id);

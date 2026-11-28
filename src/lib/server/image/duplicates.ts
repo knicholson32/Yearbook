@@ -12,7 +12,9 @@
  */
 
 import { prisma } from '$lib/server/db';
-import { monthsFull } from '$lib/helpers';
+import { firstName } from '$lib/helpers';
+import * as settings from '$lib/server/settings';
+import { monthLabel } from '$lib/yearbook/calendar';
 
 /**
  * Bits that may differ before two photos are considered different.
@@ -117,6 +119,7 @@ export const findDuplicate = async (
 	// the existing photo, so neither value is sent to the client.
 	const month = match.month?.month ?? null;
 	const year = match.month?.yearId ?? match.pendingForId ?? null;
+	const offset = month === null ? 0 : await settings.get('years.startOffset');
 
 	return {
 		id: match.id,
@@ -125,8 +128,8 @@ export const findDuplicate = async (
 		uploader: match.uploadedBy.person.name,
 		sameGroup:
 			viewerFamilyId !== null && match.uploadedBy.person.familyId === viewerFamilyId,
-		filed: month === null ? null : `${monthsFull[month - 1]} ${year}`,
+		filed: month === null || year === null ? null : monthLabel(year, month, offset),
 		caption: match.caption,
-		people: match.includes.map((person) => person.name)
+		people: match.includes.map((person) => firstName(person.name))
 	};
 };

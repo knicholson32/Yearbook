@@ -4,6 +4,7 @@ import * as crypto from 'node:crypto';
 import * as helpers from '$lib/server/helpers';
 import type { Prisma } from '$base/generated/prisma/client';
 import { env } from '$env/dynamic/private';
+import { clampOffset } from '$lib/yearbook/calendar';
 
 export const TypeNames = {
 	'general.timezone': env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -12,6 +13,8 @@ export const TypeNames = {
 	'upload.monthColumns': 4,
 	'upload.photosPerMonth': 4,
 	'years.background': 'plain',
+	/** Months before January each yearbook starts; see `$lib/yearbook/calendar`. */
+	'years.startOffset': 0,
 };
 
 /** Valid values for `years.background`. Anything else falls back to the first. */
@@ -35,6 +38,7 @@ export type ObjectType<T extends TypeName> =
 	T extends 'upload.photosPerMonth' ? number : 		// Integer
 	T extends 'general.familyName' ? string : 			// String
 	T extends 'years.background' ? YearsBackground : 	// Enum
+	T extends 'years.startOffset' ? number : 			// Integer
 	string;
 
 // -------------------------------------------------------------------------------------------------
@@ -76,6 +80,10 @@ export const get = async <T extends TypeName>(setting: T, settingVal?: SettingPa
 				if (!Number.isFinite(parsed)) return TypeNames['upload.monthColumns'] as ObjectType<T>;
 				return Math.min(MONTH_COLUMNS_MAX, Math.max(MONTH_COLUMNS_MIN, parsed)) as ObjectType<T>;
 			}
+			case 'years.startOffset':
+				// Out of range or unparseable falls back to a calendar year rather than throwing on
+				// every page: this is read by the root layout.
+				return clampOffset(parseInt(settingVal.value)) as ObjectType<T>;
 			case 'upload.photosPerMonth': {
 				const parsed = parseInt(settingVal.value);
 				if (!Number.isFinite(parsed)) return TypeNames['upload.photosPerMonth'] as ObjectType<T>;

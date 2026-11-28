@@ -1,11 +1,12 @@
 <script lang="ts">
   import { replaceState } from '$app/navigation';
   import { page } from '$app/state';
-  import { monthsFull, basicPlural, dateToDateStringFormMonthDayYear } from '$lib/helpers';
+  import { basicPlural, dateToDateStringFormMonthDayYear, firstName } from '$lib/helpers';
   import { ChevronLeft, ChevronRight, ArrowLeft, Lock } from 'lucide-svelte';
   import ExportButton from '$lib/components/admin/ExportButton.svelte';
   import PhotoDialog from '$lib/components/upload/PhotoDialog.svelte';
   import Avatar from '$lib/components/Avatar.svelte';
+  import { monthLabel, stepMonth } from '$lib/yearbook/calendar';
 
   interface Props {
     data: import('./$types').PageData;
@@ -13,16 +14,14 @@
 
   let { data }: Props = $props();
 
-  const title = $derived(`${monthsFull[data.month - 1]} ${data.year}`);
+  const title = $derived(monthLabel(data.year, data.month, data.yearOffset));
 
   /** Groups that actually filed something; a caption-only group is listed but not counted. */
   const contributing = $derived(data.groups.filter((group) => group.count > 0).length);
 
-  /** Wrap across year boundaries, so paging never lands on month 0 or 13. */
+  /** Walks the calendar, carrying on into the neighbouring book at either end. */
   const step = (delta: number) => {
-    const raw = data.month - 1 + delta;
-    const year = data.year + Math.floor(raw / 12);
-    const month = (((raw % 12) + 12) % 12) + 1;
+    const { year, month } = stepMonth(data.year, data.month, delta, data.yearOffset);
     return `/admin/${year}/${month}`;
   };
 
@@ -210,7 +209,7 @@
               {group.count}
               {basicPlural('photo', group.count)}
               {#if group.people.length > 0}
-                &middot; {group.people.map((p) => `${p.name} (${p.count})`).join(', ')}
+                &middot; {group.people.map((p) => `${firstName(p.name)} (${p.count})`).join(', ')}
               {/if}
             </p>
           </div>

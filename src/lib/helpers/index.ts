@@ -600,3 +600,10 @@ export function easeOutCubic(x: number): number {
 export function easeInOutQuad(x: number): number {
 	return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
 }
+
+/**
+ * The first word of a person's name, for places where the full name is more than the context
+ * needs -- tags on a photo, a group's label. Falls back to the whole (trimmed) name when it
+ * has no spaces, so a single name is shown as-is.
+ */
+export const firstName = (name: string): string => name.trim().split(/\s+/)[0] || name;

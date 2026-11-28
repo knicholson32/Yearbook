@@ -18,6 +18,8 @@ import { getImageFolder } from '$lib/server/image';
 import { toExportJpeg } from './jpeg';
 import { ZipWriter, sanitizeSegment } from './zip';
 import { MONTH_NAMES, familyLabel } from './naming';
+import * as settings from '$lib/server/settings';
+import { bookPosition, carriedYear, monthLabel } from '$lib/yearbook/calendar';
 
 export type ExportScope =
 	| { kind: 'year'; year: number }
@@ -111,7 +113,8 @@ const imagesForScope = async (scope: ExportScope) => {
 			? { uploadedBy: { person: { familyId: scope.familyId } } }
 			: {};
 
-	return await prisma.image.findMany({
+	const offset = await settings.get('years.startOffset');
+	const images = await prisma.image.findMany({
 		where: { ...monthWhere, ...familyWhere },
 		orderBy: [{ month: { month: 'asc' } }, { sort: 'asc' }, { date: 'asc' }],
 		select: {
@@ -126,11 +129,16 @@ const imagesForScope = async (scope: ExportScope) => {
 			}
 		}
 	});
+	// Book order, not calendar-number order: a December start puts December first. The sort
+	// is stable, so the manual order within each month survives.
+	return images.sort(
+		(a, b) => bookPosition(a.month?.month ?? 1, offset) - bookPosition(b.month?.month ?? 1, offset)
+	);
 };
 
-const scopeLabel = (scope: ExportScope, groupName: string | null): string => {
+const scopeLabel = (scope: ExportScope, groupName: string | null, offset: number): string => {
 	if (scope.kind === 'year') return `${scope.year}`;
-	const month = `${MONTH_NAMES[scope.month - 1]} ${scope.year}`;
+	const month = monthLabel(scope.year, scope.month, offset);
 	return scope.kind === 'month' ? month : `${groupName ?? 'group'} -- ${month}`;
 };
 
@@ -152,7 +160,7 @@ export const startExport = async (scope: ExportScope): Promise<ExportJob> => {
 				)
 			: null;
 
-	const label = scopeLabel(scope, groupName);
+	const label = scopeLabel(scope, groupName, await settings.get('years.startOffset'));
 	const id = randomUUID();
 	const fileName = `${sanitizeSegment(`Yearbook ${label}`)}.zip`;
 
@@ -187,6 +195,7 @@ const run = async (job: ExportJob, images: ScopedImage[]): Promise<void> => {
 	job.status = 'running';
 
 	const zip = new ZipWriter(job.filePath);
+	const offset = await settings.get('years.startOffset');
 
 	try {
 		for (const image of images) {
@@ -198,8 +207,18 @@ const run = async (job: ExportJob, images: ScopedImage[]): Promise<void> => {
 			// the same shape as the app itself.
 			const folder = [
 				sanitizeSegment(String(yearNumber)),
+				// Numbered by place in the book so a listing reads in book order; a month carried
+				// over from the previous calendar year names that year.
 				sanitizeSegment(
-					`${String(monthNumber).padStart(2, '0')} ${MONTH_NAMES[monthNumber - 1] ?? 'Unfiled'}`
+					monthNumber === 0
+						? '00 Unfiled'
+						: [
+								String(bookPosition(monthNumber, offset) + 1).padStart(2, '0'),
+								MONTH_NAMES[monthNumber - 1],
+								carriedYear(yearNumber, monthNumber, offset) ?? ''
+							]
+								.join(' ')
+								.trim()
 				),
 				sanitizeSegment(familyLabel(family.people, family.id))
 			].join('/');

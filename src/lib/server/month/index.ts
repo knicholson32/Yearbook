@@ -1,5 +1,6 @@
 import { prisma } from '$lib/server/db';
 import { visibleImagesWhere, type SessionUser } from '$lib/server/auth';
+import { bookMonths } from '$lib/yearbook/calendar';
 
 /** Months are stored 1-12 to match how they are written in a URL. */
 export const MIN_MONTH = 1;
@@ -47,8 +48,9 @@ export const ensureMonth = async (year: number, month: number): Promise<string> 
  * Photo count and cover images for each of the 12 months in a year.
  * @param year the year to summarize
  * @param user whose view of the year this is -- counts and covers are scoped to them
+ * @param offset months before January the book starts, which decides the order of the twelve
  */
-export const getYearSummary = async (year: number, user: SessionUser | null) => {
+export const getYearSummary = async (year: number, user: SessionUser | null, offset = 0) => {
 	const months = await prisma.month.findMany({
 		where: { yearId: year },
 		include: {
@@ -81,8 +83,8 @@ export const getYearSummary = async (year: number, user: SessionUser | null) => 
 		return Array.from({ length: wanted }, (_, i) => images[Math.floor(i * step)]);
 	};
 
-	return Array.from({ length: 12 }, (_, i) => {
-		const row = byMonth.get(i + 1);
+	return bookMonths(offset).map((monthNumber) => {
+		const row = byMonth.get(monthNumber);
 		const cover = row?.images[0] ?? null;
 
 		// Who shows up in this month, each counted once however many photos they are in.
@@ -94,7 +96,7 @@ export const getYearSummary = async (year: number, user: SessionUser | null) => 
 		}
 
 		return {
-			month: i + 1,
+			month: monthNumber,
 			count: row?.images.length ?? 0,
 			coverHex: cover?.hex ?? null,
 			/** Up to four photos to tile across the month's card. */

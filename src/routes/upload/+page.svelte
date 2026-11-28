@@ -6,6 +6,7 @@
   import { invalidateAll } from '$app/navigation';
   import Dropzone from '$lib/components/upload/Dropzone.svelte';
   import Avatar from '$lib/components/Avatar.svelte';
+  import { bookSpan, carriedYear } from '$lib/yearbook/calendar';
 
   interface Props {
     data: import('./$types').PageData;
@@ -30,6 +31,9 @@
       <h1 class="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">Photos</h1>
       <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
         {data.total} {basicPlural('photo', data.total)} in {data.year}
+        {#if data.yearOffset !== 0}
+          <span data-testid="book-span">({bookSpan(data.year, data.yearOffset)})</span>
+        {/if}
         &middot; aim for {data.photosPerMonth} a month
       </p>
     </div>
@@ -142,6 +146,10 @@
         <div class="relative">
           <div class="text-base font-semibold {month.covers.length === 0 ? 'text-gray-900 dark:text-white' : 'text-white'}">
             {monthNames[month.month - 1]}
+            {#if carriedYear(data.year, month.month, data.yearOffset) !== null}
+              <!-- Carried over from the previous calendar year, so say which. -->
+              <span class="text-xs font-normal opacity-70">{carriedYear(data.year, month.month, data.yearOffset)}</span>
+            {/if}
           </div>
           <div class="text-xs {month.covers.length === 0 ? 'text-gray-500 dark:text-gray-400' : 'text-white/80'}">
             {#if month.count === 0}

@@ -11,6 +11,7 @@
   import { ChevronLeft, ChevronRight, Library, Pencil } from 'lucide-svelte';
   import { averageHex } from '$lib/yearbook/colour';
   import { srcsetFor } from '$lib/image';
+  import { bookPosition, bookSpan, carriedYear } from '$lib/yearbook/calendar';
 
   interface Props {
     data: import('./$types').PageData;
@@ -113,6 +114,12 @@
       {#if data.title !== null && data.title !== ''}
         <p class="display mt-2 text-2xl text-white/90 italic sm:text-3xl">{data.title}</p>
       {/if}
+      {#if data.yearOffset !== 0}
+        <!-- A book that does not start in January says so, or its first month looks misplaced. -->
+        <p class="mt-3 text-sm tracking-wide text-white/70" data-testid="book-span">
+          {bookSpan(data.year, data.yearOffset)}
+        </p>
+      {/if}
       <p class="mt-5 text-sm tracking-wide text-white/70">
         {data.total}
         {basicPlural('photograph', data.total)} across {data.months.length}
@@ -130,11 +137,16 @@
         <div class="flex items-end justify-between gap-6 border-b-2 border-gray-400 pb-4 dark:border-white">
           <div>
             <p class="display text-sm tracking-[0.3em] text-gray-400 uppercase">
-              {ROMAN[month.month - 1]}
+              {ROMAN[bookPosition(month.month, data.yearOffset)]}
             </p>
             <h2 class="display mt-1 text-5xl leading-none font-black tracking-tight text-gray-900 sm:text-7xl dark:text-white">
               {monthsFull[month.month - 1]}
             </h2>
+            {#if carriedYear(data.year, month.month, data.yearOffset) !== null}
+              <p class="display mt-1 text-lg text-gray-400 tabular-nums">
+                {carriedYear(data.year, month.month, data.yearOffset)}
+              </p>
+            {/if}
           </div>
           <p class="pb-2 text-right text-xs tracking-wide text-gray-400 tabular-nums">
             {month.count}
