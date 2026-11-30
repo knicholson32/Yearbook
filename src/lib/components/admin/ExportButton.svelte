@@ -11,12 +11,10 @@
   import ProgressBar from '$lib/components/ProgressBar.svelte';
   import { Button } from '$lib/components/ui/button/index.js';
 
-  interface Scope {
-    kind: 'year' | 'month' | 'group';
-    year: number;
-    month?: number;
-    familyId?: string;
-  }
+  type Scope =
+    | { kind: 'year' | 'month' | 'group'; year: number; month?: number; familyId?: string }
+    | { kind: 'trip'; tripId: string }
+    | { kind: 'tripDay'; tripId: string; date: string; familyId?: string };
 
   interface Job {
     id: string;

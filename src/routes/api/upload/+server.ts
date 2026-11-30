@@ -8,6 +8,11 @@ import { LOCKED_MESSAGE, isYearLocked } from '$lib/server/yearbook/lock';
 import { MAX_UPLOAD_MB } from '$lib/limits';
 import * as settings from '$lib/server/settings';
 import { bookYearOfDate } from '$lib/yearbook/calendar';
+import { deleteImages } from '$lib/server/image';
+import { ensureTripDay, getTrip, nextDaySort } from '$lib/server/trips';
+import { TRIP_LOCKED_MESSAGE, isTripLocked } from '$lib/server/yearbook/lock';
+import { dayOfTimestamp, isIsoDate, isWithin, longDate } from '$lib/trips/dates';
+import type { SessionUser } from '$lib/server/auth';
 
 /**
  * Upload one photo into a month.
@@ -25,6 +30,10 @@ export const POST = async ({ request, locals }) => {
   }
 
   const file = data.get('image');
+  // A trip upload carries `trip` instead of `year`, and `date` instead of `month`.
+  const tripId = data.get('trip')?.toString() ?? '';
+  if (tripId !== '') return uploadToTrip(data, tripId, locals.user);
+
   const year = Number.parseInt(data.get('year')?.toString() ?? '', 10);
   // Uploading to a year rather than a month: file by capture date where we can, and park
   // anything we cannot place so it can be sorted by hand instead of guessed at.
@@ -161,4 +170,107 @@ export const POST = async ({ request, locals }) => {
   await prisma.year.upsert({ where: { id: year }, update: {}, create: { id: year } });
   await prisma.image.update({ where: { id: result.id }, data: { pendingForId: year } });
   return json({ status: 200, ok: true, id: result.id, filed: 'pending', year, duplicate: accepted });
+};
+
+/**
+ * Upload one photo into a trip: onto the day given, or onto the day it was taken.
+ *
+ * Unlike a year, a trip has no pending queue. A photo dropped on the trip as a whole that
+ * cannot be placed -- no capture date, or taken outside the trip -- is removed again and the
+ * uploader told why; dropping it on a specific day files it there regardless. A trip is a
+ * handful of days, so picking the day is never far away, and a queue would be one more place
+ * for photos to be forgotten.
+ */
+const uploadToTrip = async (data: FormData, tripId: string, user: SessionUser) => {
+  const file = data.get('image');
+  const date = data.get('date')?.toString() ?? '';
+  const byCaptureDate = date === '' || date === 'auto';
+  const lastModified = Number.parseInt(data.get('lastModified')?.toString() ?? '', 10);
+
+  if (!(file instanceof File)) return APIResponse._400({ missingBodyParams: ['image'] });
+  if (!file.type.startsWith('image/') && !/\.(heic|heif)$/i.test(file.name)) {
+    return APIResponse._400({ message: `${file.name} is not an image` });
+  }
+
+  const trip = await getTrip(tripId);
+  if (trip === null) return APIResponse._400({ message: 'No such trip' });
+  if (!byCaptureDate && (!isIsoDate(date) || !isWithin(date, trip.startDate, trip.endDate))) {
+    return APIResponse._400({ message: 'That day is not part of this trip' });
+  }
+  if (await isTripLocked(trip.id)) {
+    return json({ status: 423, ok: false, message: TRIP_LOCKED_MESSAGE }, { status: 423 });
+  }
+
+  const extension = file.name.includes('.') ? file.name.split('.').pop()! : 'jpg';
+  const fallbackDate = Number.isNaN(lastModified) ? undefined : Math.floor(lastModified / 1000);
+
+  let tripDayId: string | null = null;
+  let sort = 0;
+  if (!byCaptureDate) {
+    tripDayId = await ensureTripDay(trip.id, date);
+    sort = await nextDaySort(tripDayId);
+  }
+
+  const allowDuplicate = data.get('allowDuplicate')?.toString() === 'true';
+  let duplicate: Awaited<ReturnType<typeof findDuplicate>> = null;
+
+  const result = await uploadImage(file, extension, {
+    userId: user.id,
+    tripDayId,
+    date: fallbackDate,
+    sort,
+    maxMB: MAX_UPLOAD_MB,
+    checkDuplicate: allowDuplicate
+      ? undefined
+      : async (hash) => {
+          duplicate = await findDuplicate(hash, '', user.person.familyId, trip.id);
+          return duplicate;
+        }
+  });
+
+  if (!result.success && duplicate !== null) {
+    return json(
+      {
+        status: 409,
+        ok: false,
+        message: 'Already in this trip',
+        duplicate,
+        preview: result.preview ?? null
+      },
+      { status: 409 }
+    );
+  }
+  if (!result.success) return json({ status: 400, ok: false, message: result.message }, { status: 400 });
+
+  const accepted = allowDuplicate
+    ? await (async () => {
+        const stored = await prisma.image.findUnique({ where: { id: result.id }, select: { hash: true } });
+        return stored === null ? null : await findDuplicate(stored.hash, result.id, user.person.familyId, trip.id);
+      })()
+    : null;
+
+  if (!byCaptureDate) {
+    return json({ status: 200, ok: true, id: result.id, filed: 'day', trip: trip.id, date, duplicate: accepted });
+  }
+
+  const stored = await prisma.image.findUnique({ where: { id: result.id }, select: { date: true } });
+  const taken = stored === null ? null : dayOfTimestamp(stored.date);
+
+  // As for a year: only the photo's own date may place it. The file's modification time
+  // would put an undated photo on whatever day it happened to be copied.
+  if (result.datedFromExif && taken !== null && isWithin(taken, trip.startDate, trip.endDate)) {
+    const target = await ensureTripDay(trip.id, taken);
+    await prisma.image.update({
+      where: { id: result.id },
+      data: { tripDayId: target, sort: await nextDaySort(target) }
+    });
+    return json({ status: 200, ok: true, id: result.id, filed: 'day', trip: trip.id, date: taken, duplicate: accepted });
+  }
+
+  await deleteImages(result.id);
+  const message =
+    !result.datedFromExif || taken === null
+      ? `${file.name} has no capture date. Open the day it belongs to and drop it there.`
+      : `${file.name} was taken ${longDate(taken)}, outside this trip. Open a day and drop it there to add it anyway.`;
+  return json({ status: 422, ok: false, message }, { status: 422 });
 };

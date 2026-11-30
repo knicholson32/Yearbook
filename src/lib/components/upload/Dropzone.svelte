@@ -4,14 +4,22 @@
   import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from '$lib/limits';
 
   interface Props {
-    year: number;
+    /** The yearbook to upload into. Ignored when `trip` is set. */
+    year?: number;
     /** Omit to file by each photo's own capture date, parking what cannot be placed. */
     month?: number | null;
+    /** A trip to upload into instead of a year. */
+    trip?: string | null;
+    /** A day of that trip (`YYYY-MM-DD`). Omit to file each photo on the day it was taken. */
+    date?: string | null;
     /** Called once every file in a drop has finished, so the page can reload its data. */
     onuploaded: () => void;
   }
 
-  let { year, month = null, onuploaded }: Props = $props();
+  let { year = 0, month = null, trip = null, date = null, onuploaded }: Props = $props();
+
+  /** Whether photos are placed by their own capture date rather than where they were dropped. */
+  const byCaptureDate = $derived(trip === null ? month === null : date === null);
 
   interface Duplicate {
     /** Only used to show the thumbnail; there is no link through to the photo. */
@@ -63,6 +71,23 @@
   }
 
   let duplicates = $state<HeldBack[]>([]);
+
+  /**
+   * Whether this is an iPhone or iPad, where picking photos stored in iCloud makes the system
+   * download every original before the page receives a single file. A large selection can sit
+   * on "Preparing..." for a while with nothing here to show for it, so the uploader is told
+   * in advance rather than left wondering whether the tap registered.
+   *
+   * Decided after mount: the server render cannot know the device, and guessing there would
+   * mismatch on hydration. iPadOS reports itself as a Mac, so a Mac with a touch screen
+   * counts too.
+   */
+  let appleDevice = $state<'iPhone' | 'iPad' | null>(null);
+  $effect(() => {
+    const ua = navigator.userAgent;
+    if (/iPhone|iPod/.test(ua)) appleDevice = 'iPhone';
+    else if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) appleDevice = 'iPad';
+  });
   let dragging = $state(false);
   let picker = $state<HTMLInputElement | null>(null);
 
@@ -79,9 +104,15 @@
     new Promise<void>((resolve) => {
       const body = new FormData();
       body.set('image', file);
-      body.set('year', year.toString());
-      // An empty month tells the server to file by capture date.
-      body.set('month', month === null ? '' : month.toString());
+      if (trip !== null) {
+        body.set('trip', trip);
+        // An empty date files each photo on the day it was taken.
+        body.set('date', date ?? '');
+      } else {
+        body.set('year', year.toString());
+        // An empty month tells the server to file by capture date.
+        body.set('month', month === null ? '' : month.toString());
+      }
       body.set('lastModified', file.lastModified.toString());
       // Only sent once the uploader has seen the warning and chosen to go ahead.
       if (allowDuplicate) body.set('allowDuplicate', 'true');
@@ -258,8 +289,17 @@
     </p>
     <p class="mt-1 text-xs text-gray-400">
       JPEG, PNG, HEIC &middot; up to 25&nbsp;MB each
-      {#if month === null}&middot; sorted into months by capture date{/if}
+      {#if byCaptureDate}&middot; sorted into {trip === null ? 'months' : 'days'} by capture date{/if}
     </p>
+    {#if appleDevice !== null}
+      <p
+        class="mx-auto mt-3 max-w-sm rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900 outline outline-sky-600/20 dark:bg-sky-400/10 dark:text-sky-200 dark:outline-sky-400/20"
+        data-testid="icloud-notice"
+      >
+        Picking a lot of photos? Your {appleDevice} may take a moment to download them from iCloud
+        before the upload starts.
+      </p>
+    {/if}
   {:else}
     <div class="space-y-2 text-left">
       {#each jobs as job (job.name)}
@@ -368,7 +408,7 @@
                 {#if entry.duplicate.filed !== null}
                   to <strong class="font-semibold">{entry.duplicate.filed}</strong>
                 {:else}
-                  &middot; not filed into a month yet
+                  &middot; not filed yet
                 {/if}
               </p>
 

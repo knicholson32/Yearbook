@@ -15,6 +15,7 @@ import { prisma } from '$lib/server/db';
 import { firstName } from '$lib/helpers';
 import * as settings from '$lib/server/settings';
 import { monthLabel } from '$lib/yearbook/calendar';
+import { dayNumber, shortDate } from '$lib/trips/dates';
 
 /**
  * Bits that may differ before two photos are considered different.
@@ -70,12 +71,16 @@ export interface DuplicateMatch {
  * @param hash the new photo's perceptual hash
  * @param excludeId the new photo's own id, so it cannot match itself
  * @param viewerFamilyId the uploader's group, only used to label the match
+ * @param tripId the trip being uploaded to, or null for the yearbook. Each album is checked
+ *   on its own: the best photos of a trip often go into that month of the yearbook as well,
+ *   and that is not a mistake worth warning about.
  * @returns the closest match within the threshold, or null
  */
 export const findDuplicate = async (
 	hash: string,
 	excludeId: string,
-	viewerFamilyId: string | null
+	viewerFamilyId: string | null,
+	tripId: string | null = null
 ): Promise<DuplicateMatch | null> => {
 	if (hash === '') return null;
 
@@ -84,7 +89,10 @@ export const findDuplicate = async (
 	// past the size a family yearbook reaches. If this ever holds a very large library, the
 	// fix is a prefix index on the hash, not a different algorithm.
 	const candidates = await prisma.image.findMany({
-		where: { id: { not: excludeId } },
+		where: {
+			id: { not: excludeId },
+			...(tripId === null ? { tripDayId: null } : { tripDay: { tripId } })
+		},
 		select: { id: true, hash: true }
 	});
 
@@ -105,6 +113,7 @@ export const findDuplicate = async (
 			caption: true,
 			pendingForId: true,
 			month: { select: { month: true, yearId: true } },
+			tripDay: { select: { date: true, trip: { select: { name: true, startDate: true } } } },
 			includes: { select: { name: true } },
 			uploadedBy: {
 				select: { person: { select: { name: true, familyId: true } } }
@@ -128,7 +137,12 @@ export const findDuplicate = async (
 		uploader: match.uploadedBy.person.name,
 		sameGroup:
 			viewerFamilyId !== null && match.uploadedBy.person.familyId === viewerFamilyId,
-		filed: month === null || year === null ? null : monthLabel(year, month, offset),
+		filed:
+			match.tripDay !== null
+				? `Day ${dayNumber(match.tripDay.date, match.tripDay.trip.startDate)} of ${match.tripDay.trip.name} (${shortDate(match.tripDay.date)})`
+				: month === null || year === null
+					? null
+					: monthLabel(year, month, offset),
 		caption: match.caption,
 		people: match.includes.map((person) => firstName(person.name))
 	};

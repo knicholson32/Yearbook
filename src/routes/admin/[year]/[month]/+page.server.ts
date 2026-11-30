@@ -1,3 +1,4 @@
+import type { RequestEvent } from '@sveltejs/kit';
 import { error } from '@sveltejs/kit';
 import { requireAdmin, canManageImage } from '$lib/server/auth';
 import { parseYearMonth } from '$lib/server/month';
@@ -233,9 +234,11 @@ export const load = async ({ params, locals }) => {
 export const actions = Object.fromEntries(
   Object.entries(photoActions).map(([name, handler]) => [
     name,
-    async (event: Parameters<typeof handler>[0]) => {
+    // Every handler here accepts a `[year]/[month]` event; the union of their declared
+    // parameter types is what TypeScript cannot see through.
+    async (event: RequestEvent<{ year: string; month: string }>) => {
       requireAdmin(event.locals.user);
-      return await handler(event);
+      return await (handler as (e: typeof event) => unknown)(event);
     }
   ])
 ) as typeof photoActions;

@@ -2,7 +2,7 @@
   import { goto } from '$app/navigation';
   import { months as monthNames } from '$lib/helpers';
   import { basicPlural } from '$lib/helpers';
-  import { ChevronLeft, ChevronRight, Inbox } from 'lucide-svelte';
+  import { ChevronLeft, ChevronRight, Inbox, Plane } from 'lucide-svelte';
   import ExportButton from '$lib/components/admin/ExportButton.svelte';
   import Avatar from '$lib/components/Avatar.svelte';
   import { bookMonths, bookSpan, carriedYear } from '$lib/yearbook/calendar';
@@ -50,6 +50,14 @@
       </p>
     </div>
 
+    <div class="flex items-center gap-2">
+    <a
+      href="/admin/trips"
+      data-testid="admin-trips-link"
+      class="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-gray-700 shadow-sm outline outline-gray-200 hover:bg-gray-50 dark:bg-white/5 dark:text-gray-200 dark:outline-white/10 dark:hover:bg-white/10"
+    >
+      <Plane class="size-4" /> Trips
+    </a>
     <div
       class="flex items-center gap-1 rounded-lg bg-white p-1 shadow-sm outline outline-gray-200 dark:bg-white/5 dark:outline-white/10"
     >
@@ -74,6 +82,7 @@
       >
         <ChevronRight class="size-4" />
       </button>
+    </div>
     </div>
   </div>
 

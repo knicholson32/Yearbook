@@ -391,6 +391,8 @@ export interface UploadImageOptions {
 	userId: string;
 	/** The month bucket the image belongs to, if it is being filed straight away. */
 	monthId?: string | null;
+	/** The trip day the image belongs to, for an upload straight onto a day of a trip. */
+	tripDayId?: string | null;
 	/**
 	 * Fallback capture time in unix seconds, used only when the file carries no EXIF date.
 	 * The date baked into the photo always wins over this.
@@ -537,6 +539,7 @@ export const uploadImage = async (
 				cropHeight: options.crop?.height ?? null,
 				userId: options.userId,
 				monthId: options.monthId ?? null,
+				tripDayId: options.tripDayId ?? null,
 				...images
 			}
 		});

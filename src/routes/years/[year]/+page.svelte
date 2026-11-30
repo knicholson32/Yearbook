@@ -12,6 +12,7 @@
   import { averageHex } from '$lib/yearbook/colour';
   import { srcsetFor } from '$lib/image';
   import { bookPosition, bookSpan, carriedYear } from '$lib/yearbook/calendar';
+  import TripBook from '$lib/components/trips/TripBook.svelte';
 
   interface Props {
     data: import('./$types').PageData;
@@ -128,6 +129,21 @@
       </p>
     </div>
   </header>
+
+  {#if data.trips.length > 0}
+    <!-- The year's trips, as small books on the year's own shelf. Each opens its own album;
+         their photos are not repeated in the months below. -->
+    <section class="mx-auto max-w-5xl px-6 pt-14 sm:px-10" data-testid="year-trips">
+      <p class="display text-sm tracking-[0.3em] text-gray-400 uppercase">
+        {data.trips.length === 1 ? 'A trip this year' : 'Trips this year'}
+      </p>
+      <ul class="mt-4 grid grid-cols-3 gap-4 sm:grid-cols-5 lg:grid-cols-6">
+        {#each data.trips as trip (trip.id)}
+          <li><TripBook book={trip} href="/trips/{trip.id}" size="small" /></li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 
   {#each data.months as month (month.month)}
     <!-- Month title page. Full-width rule and a lot of air, so the eye resets between

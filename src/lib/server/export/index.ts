@@ -20,11 +20,19 @@ import { ZipWriter, sanitizeSegment } from './zip';
 import { MONTH_NAMES, familyLabel } from './naming';
 import * as settings from '$lib/server/settings';
 import { bookPosition, carriedYear, monthLabel } from '$lib/yearbook/calendar';
+import { dayNumber, shortDate, weekday } from '$lib/trips/dates';
 
 export type ExportScope =
 	| { kind: 'year'; year: number }
 	| { kind: 'month'; year: number; month: number }
-	| { kind: 'group'; year: number; month: number; familyId: string };
+	| { kind: 'group'; year: number; month: number; familyId: string }
+	/** A whole trip album, every group. */
+	| { kind: 'trip'; tripId: string }
+	/** One day of a trip: every group, or only `familyId`'s photos when it is given. */
+	| { kind: 'tripDay'; tripId: string; date: string; familyId?: string };
+
+const isTripScope = (scope: ExportScope): scope is Extract<ExportScope, { kind: 'trip' | 'tripDay' }> =>
+	scope.kind === 'trip' || scope.kind === 'tripDay';
 
 export type JobStatus = 'pending' | 'running' | 'done' | 'error';
 
@@ -103,20 +111,25 @@ const sweep = () => {
 
 /** The photos an export covers, in the order they will appear in the archive. */
 const imagesForScope = async (scope: ExportScope) => {
-	const monthWhere =
-		scope.kind === 'year'
+	const monthWhere = isTripScope(scope)
+		? scope.kind === 'trip'
+			? { tripDay: { tripId: scope.tripId } }
+			: { tripDay: { tripId: scope.tripId, date: scope.date } }
+		: scope.kind === 'year'
 			? { month: { yearId: scope.year } }
 			: { month: { yearId: scope.year, month: scope.month } };
 
+	const onlyFamily =
+		scope.kind === 'group' ? scope.familyId : scope.kind === 'tripDay' ? (scope.familyId ?? null) : null;
 	const familyWhere =
-		scope.kind === 'group'
-			? { uploadedBy: { person: { familyId: scope.familyId } } }
-			: {};
+		onlyFamily !== null ? { uploadedBy: { person: { familyId: onlyFamily } } } : {};
 
 	const offset = await settings.get('years.startOffset');
 	const images = await prisma.image.findMany({
 		where: { ...monthWhere, ...familyWhere },
-		orderBy: [{ month: { month: 'asc' } }, { sort: 'asc' }, { date: 'asc' }],
+		orderBy: isTripScope(scope)
+			? [{ tripDay: { date: 'asc' } }, { sort: 'asc' }, { date: 'asc' }]
+			: [{ month: { month: 'asc' } }, { sort: 'asc' }, { date: 'asc' }],
 		select: {
 			id: true,
 			original: true,
@@ -124,11 +137,14 @@ const imagesForScope = async (scope: ExportScope) => {
 			date: true,
 			caption: true,
 			month: { select: { month: true, yearId: true } },
+			tripDay: { select: { date: true, trip: { select: { name: true, startDate: true } } } },
 			uploadedBy: {
 				select: { person: { select: { family: { select: { id: true, people: { select: { name: true } } } } } } }
 			}
 		}
 	});
+	// Trip photos are already in day order.
+	if (isTripScope(scope)) return images;
 	// Book order, not calendar-number order: a December start puts December first. The sort
 	// is stable, so the manual order within each month survives.
 	return images.sort(
@@ -136,7 +152,22 @@ const imagesForScope = async (scope: ExportScope) => {
 	);
 };
 
-const scopeLabel = (scope: ExportScope, groupName: string | null, offset: number): string => {
+/** "Day 3 · Sat Aug 29", for labels and folder names. */
+const dayTitle = (date: string, start: string) =>
+	`Day ${dayNumber(date, start)} ${weekday(date).slice(0, 3)} ${shortDate(date)}`;
+
+const scopeLabel = (
+	scope: ExportScope,
+	groupName: string | null,
+	offset: number,
+	trip: { name: string; startDate: string } | null
+): string => {
+	if (isTripScope(scope)) {
+		const name = trip?.name ?? 'Trip';
+		if (scope.kind === 'trip') return name;
+		const day = `${name} -- ${dayTitle(scope.date, trip?.startDate ?? scope.date)}`;
+		return groupName === null ? day : `${groupName} -- ${day}`;
+	}
 	if (scope.kind === 'year') return `${scope.year}`;
 	const month = monthLabel(scope.year, scope.month, offset);
 	return scope.kind === 'month' ? month : `${groupName ?? 'group'} -- ${month}`;
@@ -152,17 +183,24 @@ export const startExport = async (scope: ExportScope): Promise<ExportJob> => {
 
 	const images = await imagesForScope(scope);
 
+	const onlyFamily =
+		scope.kind === 'group' ? scope.familyId : scope.kind === 'tripDay' ? (scope.familyId ?? null) : null;
 	const groupName =
-		scope.kind === 'group'
-			? familyLabel(
-					images[0]?.uploadedBy.person.family.people ?? [],
-					scope.familyId
-				)
+		onlyFamily !== null
+			? familyLabel(images[0]?.uploadedBy.person.family.people ?? [], onlyFamily)
 			: null;
 
-	const label = scopeLabel(scope, groupName, await settings.get('years.startOffset'));
+	// Looked up rather than read off the photos, so an empty trip still gets its own name.
+	const trip = isTripScope(scope)
+		? await prisma.trip.findUnique({
+				where: { id: scope.tripId },
+				select: { name: true, startDate: true }
+			})
+		: null;
+
+	const label = scopeLabel(scope, groupName, await settings.get('years.startOffset'), trip);
 	const id = randomUUID();
-	const fileName = `${sanitizeSegment(`Yearbook ${label}`)}.zip`;
+	const fileName = `${sanitizeSegment(`${isTripScope(scope) ? 'Trip' : 'Yearbook'} ${label}`)}.zip`;
 
 	const job: ExportJob = {
 		id,
@@ -204,8 +242,18 @@ const run = async (job: ExportJob, images: ScopedImage[]): Promise<void> => {
 			const family = image.uploadedBy.person.family;
 
 			// year > month > family group, so an extracted archive is browsable in Finder in
-			// the same shape as the app itself.
-			const folder = [
+			// the same shape as the app itself. A trip is trip > day > group, numbered so a
+			// listing reads in the order of the trip.
+			const tripDay = image.tripDay;
+			const folder = tripDay !== null
+				? [
+						sanitizeSegment(tripDay.trip.name),
+						sanitizeSegment(
+							`${String(dayNumber(tripDay.date, tripDay.trip.startDate)).padStart(2, '0')} ${weekday(tripDay.date)} ${shortDate(tripDay.date)}`
+						),
+						sanitizeSegment(familyLabel(family.people, family.id))
+					].join('/')
+				: [
 				sanitizeSegment(String(yearNumber)),
 				// Numbered by place in the book so a listing reads in book order; a month carried
 				// over from the previous calendar year names that year.

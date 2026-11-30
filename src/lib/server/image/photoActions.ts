@@ -16,12 +16,12 @@ import { prisma } from '$lib/server/db';
 import { UPLOADER_SELECT, canManageImage } from '$lib/server/auth';
 import { deleteImages } from '$lib/server/image';
 import { ensureMonth, parseYearMonth } from '$lib/server/month';
-import { LOCKED_MESSAGE, isImageLocked, isYearLocked } from '$lib/server/yearbook/lock';
+import { LOCKED_MESSAGE, imageLockMessage, isImageLocked, isYearLocked } from '$lib/server/yearbook/lock';
 import * as settings from '$lib/server/settings';
 import { bookYearOf } from '$lib/yearbook/calendar';
 
 /** Load an image and confirm the caller is allowed to change it. */
-const authorize = async (locals: App.Locals, imageId: string) => {
+export const authorize = async (locals: App.Locals, imageId: string) => {
   if (locals.user === null) return { error: fail(401, { message: 'Not signed in' }) } as const;
   const image = await prisma.image.findUnique({ where: { id: imageId }, select: UPLOADER_SELECT });
   if (image === null) return { error: fail(404, { message: 'Photo not found' }) } as const;
@@ -30,20 +30,18 @@ const authorize = async (locals: App.Locals, imageId: string) => {
   }
   // A published year is frozen for everyone, admins included. 423 rather than 403: the
   // caller is allowed to edit this photo, just not while its book is on the shelf.
-  if (await isImageLocked(imageId)) {
-    return { error: fail(423, { message: LOCKED_MESSAGE }) } as const;
+  const lockMessage = await imageLockMessage(imageId);
+  if (lockMessage !== null) {
+    return { error: fail(423, { message: lockMessage }) } as const;
   }
   return { error: null } as const;
 };
 
 /**
- * Spread into a route's `actions` so the photo dialog works there.
- *
- * `satisfies` rather than a plain annotation: it supplies the argument types the handlers
- * lost by moving out of a route file, while leaving each action's own return type intact so
- * callers still see what a form result carries.
+ * The actions that do not care which page the dialog sits on: they act on a photo by id, so a
+ * month page and a trip day page share them. Typed against any params for that reason.
  */
-export const photoActions = {
+export const commonPhotoActions = {
   /** Save the caption and the list of people in a photo. */
   details: async ({ request, locals }) => {
     const data = await request.formData();
@@ -72,7 +70,6 @@ export const photoActions = {
 
     return { success: true };
   },
-
   /**
    * Save only who is in a photo. The dialog calls this on every tick in the people list, so
    * tags save as they change; it leaves the caption alone so a half-typed one is not saved
@@ -100,7 +97,6 @@ export const photoActions = {
 
     return { success: true };
   },
-
   /** Remove a photo and its derivatives. */
   delete: async ({ request, locals }) => {
     const data = await request.formData();
@@ -113,6 +109,60 @@ export const photoActions = {
     if (!(await deleteImages(id))) return fail(500, { message: 'Could not delete. See logs.' });
     return { success: true };
   },
+  /** Stop warning that this photo's capture date disagrees with the month it is filed in. */
+  dismissDateWarning: async ({ request, locals }) => {
+    const data = await request.formData();
+    const id = data.get('id')?.toString();
+    if (id === undefined || id === '') return fail(400, { message: 'Missing photo id' });
+
+    const { error: denied } = await authorize(locals, id);
+    if (denied !== null) return denied;
+
+    try {
+      await prisma.image.update({ where: { id }, data: { dateWarningDismissed: true } });
+    } catch (e) {
+      console.log('Error dismissing date warning', e);
+      return fail(500, { message: 'Could not dismiss. See logs.' });
+    }
+    return { success: true };
+  },
+  /** Create a Person so they can be tagged. Person.family is required, so a family is too. */
+  createPerson: async ({ request, locals }) => {
+    if (locals.user === null) return fail(401, { message: 'Not signed in' });
+
+    const data = await request.formData();
+    const name = data.get('name')?.toString().trim();
+    if (name === undefined || name === '') return fail(400, { message: 'Name required' });
+
+    // Normally the caller's own group, never whatever the form claimed. An admin tagging
+    // another group's photo is the one case where the form may name a different family --
+    // otherwise the new person would land in the admin's own group and be untaggable here.
+    const requested = data.get('familyId')?.toString();
+    const familyId =
+      locals.user.role === 'admin' && requested !== undefined && requested !== ''
+        ? requested
+        : locals.user.person.familyId;
+
+    try {
+      const person = await prisma.person.create({ data: { name, familyId } });
+      return { success: true, personId: person.id };
+    } catch (e) {
+      // Person.name is globally unique, so a duplicate anywhere in the database lands here.
+      console.log('Error creating person', e);
+      return fail(400, { message: `Could not add "${name}". That name may already exist.` });
+    }
+  }
+} satisfies Actions<Record<string, string>>;
+
+/**
+ * Spread into a month route's `actions` so the photo dialog works there.
+ *
+ * `satisfies` rather than a plain annotation: it supplies the argument types the handlers
+ * lost by moving out of a route file, while leaving each action's own return type intact so
+ * callers still see what a form result carries.
+ */
+export const photoActions = {
+  ...commonPhotoActions,
 
   /** Swap a photo's position with its neighbour in the month. */
   move: async ({ request, locals, params }) => {
@@ -153,7 +203,6 @@ export const photoActions = {
 
     return { success: true };
   },
-
   /**
    * Move one photo to an explicit month.
    *
@@ -183,7 +232,7 @@ export const photoActions = {
       // Moving into a month appends, and clears any pending state the photo carried.
       await prisma.image.update({
         where: { id },
-        data: { monthId, pendingForId: null, sort: (last?.sort ?? -1) + 1 }
+        data: { monthId, pendingForId: null, tripDayId: null, sort: (last?.sort ?? -1) + 1 }
       });
     } catch (e) {
       console.log('Error moving photo', e);
@@ -192,25 +241,6 @@ export const photoActions = {
 
     return { success: true, year: target.year, month: target.month };
   },
-
-  /** Stop warning that this photo's capture date disagrees with the month it is filed in. */
-  dismissDateWarning: async ({ request, locals }) => {
-    const data = await request.formData();
-    const id = data.get('id')?.toString();
-    if (id === undefined || id === '') return fail(400, { message: 'Missing photo id' });
-
-    const { error: denied } = await authorize(locals, id);
-    if (denied !== null) return denied;
-
-    try {
-      await prisma.image.update({ where: { id }, data: { dateWarningDismissed: true } });
-    } catch (e) {
-      console.log('Error dismissing date warning', e);
-      return fail(500, { message: 'Could not dismiss. See logs.' });
-    }
-    return { success: true };
-  },
-
   /**
    * Move photos into the month they were actually taken, by their EXIF capture date.
    */
@@ -254,7 +284,7 @@ export const photoActions = {
         });
         let sort = (last?.sort ?? -1) + 1;
         for (const id of moving) {
-          await prisma.image.update({ where: { id }, data: { monthId, sort: sort++ } });
+          await prisma.image.update({ where: { id }, data: { monthId, tripDayId: null, sort: sort++ } });
         }
       }
     } catch (e) {
@@ -270,32 +300,5 @@ export const photoActions = {
       year: only?.year ?? null,
       month: only?.month ?? null
     };
-  },
-
-  /** Create a Person so they can be tagged. Person.family is required, so a family is too. */
-  createPerson: async ({ request, locals }) => {
-    if (locals.user === null) return fail(401, { message: 'Not signed in' });
-
-    const data = await request.formData();
-    const name = data.get('name')?.toString().trim();
-    if (name === undefined || name === '') return fail(400, { message: 'Name required' });
-
-    // Normally the caller's own group, never whatever the form claimed. An admin tagging
-    // another group's photo is the one case where the form may name a different family --
-    // otherwise the new person would land in the admin's own group and be untaggable here.
-    const requested = data.get('familyId')?.toString();
-    const familyId =
-      locals.user.role === 'admin' && requested !== undefined && requested !== ''
-        ? requested
-        : locals.user.person.familyId;
-
-    try {
-      const person = await prisma.person.create({ data: { name, familyId } });
-      return { success: true, personId: person.id };
-    } catch (e) {
-      // Person.name is globally unique, so a duplicate anywhere in the database lands here.
-      console.log('Error creating person', e);
-      return fail(400, { message: `Could not add "${name}". That name may already exist.` });
-    }
   }
 } satisfies Actions<{ year: string; month: string }>;

@@ -209,6 +209,21 @@ many of the same thing — `[data-person="<id>"]`, `[data-photo="<id>"]`, `[data
 | `admin-person-delete` / `delete-person-confirm` | `/profile` | Remove (absent for people with accounts) |
 | `people-admin-message` | `/profile` | Result of the last people action |
 | `book-span` | `/upload`, `/years/[year]` | "Dec 2025 – Nov 2026", only when the book does not start in January |
+| `upload-trips` / `year-trips` | `/upload`, `/years/[year]` | The small trip books in a year |
+| `trip-cover` | TripBook | A trip's cover; also `[data-trip]`. `trip-status` is its Published/Locked badge |
+| `trip-shelf` / `trips-empty` | `/trips` | The Trips shelf, or its empty state |
+| `day-card` / `day-done` | `/upload/trips/[trip]` | A day tile; also `[data-date]`, `[data-done]` |
+| `day-done-notice` / `prev-day` / `next-day` | `/upload/trips/[trip]/[date]` | Day page; the rest reuses the month page's ids |
+| `move-day` / `refile-day` | PhotoDialog | Trip mode: day picker, and "move to the day it was taken" |
+| `trip-book-cover` / `trip-day` / `prev-trip` / `next-trip` | `/trips/[trip]` | The published trip book; `trip-day` has `[data-date]` |
+| `create-trip` / `create-trip-submit` / `create-trip-error` | `/admin/trips` | New-trip form |
+| `trip-name-input` / `trip-start` / `trip-end` / `trip-target` | TripFields | Name, dates, photos per day |
+| `admin-trip-row` / `admin-trips-link` | `/admin/trips`, `/admin` | A trip in the list; the dashboard's link to it |
+| `trip-details` / `trip-save` / `toggle-trip-published` / `toggle-trip-locked` | `/admin/trips/[trip]` | Edit, publish, lock |
+| `trip-photobook-url` / `save-trip-photobook` / `admin-trip-day` / `delete-trip` / `delete-trip-confirm` | `/admin/trips/[trip]` | Photo book link, day tallies, delete |
+| `trip-export-panel` / `export-trip` / `export-trip-day-<date>` | `/admin/trips/[trip]` | Download the whole trip, or one day (only on days with photos) |
+| `admin-trip-day-link` | `/admin/trips/[trip]` | Opens that day across every group |
+| `day-total` / `day-empty` / `admin-prev-day` / `admin-next-day` / `export-day` | `/admin/trips/[trip]/[date]` | The admin day view; groups, photos and per-group exports reuse the month view's `admin-group`, `admin-photo`, `photo-uploader`, `group-caption`, `export-group-<id>` |
 
 ### Yearbooks that do not start in January
 
@@ -230,6 +245,49 @@ book's.
 Changing the offset **moves Month rows between books** (`$lib/server/yearbook/offset.ts`) so
 every photo keeps its calendar month; captions travel with the row. It refuses with 423 if
 any book it would touch is published or locked.
+
+### Trip albums
+
+An admin creates a trip on `/admin/trips` with a name, first and last day (at most 60), and an
+optional photos-per-day target. Groups fill it a day at a time at `/upload/trips/<id>/<date>`,
+exactly like a month: group-scoped photos, a per-group day caption (`TripDayCaption`), the
+same photo dialog. Published, it is a book at `/trips/<id>`, on the Trips shelf, and as a small
+book inside its year. The Trips tab appears once any trip exists.
+
+**Dates are `YYYY-MM-DD` strings, never timestamps** -- `$lib/trips/dates`. A photo's day is
+the UTC date of `Image.date`, the same reading the month pages use, so no time zone is
+involved. A trip belongs to the book its **first day** falls in (`tripBookYear`, offset-aware):
+with a December start, a trip from 28 December is in the next year's book.
+
+**A photo is in exactly one place**: a month, a year's pending queue, or a trip day
+(`Image.tripDayId`). `moveToMonth`/`refile` clear `tripDayId`; filing on a day clears the
+others. A trip and the year it sits in are independent albums -- the same picture can be
+uploaded to both, which is why **duplicate detection is per album** (`findDuplicate`'s
+`tripId`): trip uploads compare within the trip, year uploads ignore trip photos.
+
+**No pending queue for trips.** A photo dropped on the trip as a whole that has no EXIF date,
+or was taken outside the trip, is deleted again and refused (422) with the reason. Dropping it
+on a day files it there regardless. Verify a refusal with row and file counts, as for
+duplicates.
+
+Locking and publishing mirror years and are **independent of the year**: `isImageLocked`
+checks the trip for a trip photo, `imageLockMessage` picks the trip wording. Changing dates
+refuses (409) while photos or captions sit on a day the new range drops; extending is always
+allowed. Only an empty trip can be deleted. All admin trip actions call `requireAdmin`
+themselves (`$lib/server/trips/admin.ts`).
+
+The photo dialog's actions are split: `commonPhotoActions` (by photo id: details, tags,
+delete, dismiss, createPerson) are shared; month pages add `move`/`moveToMonth`/`refile`,
+trip day pages add `move`/`moveToDay`/`refileDay` (`$lib/server/trips/photoActions.ts`).
+`PhotoDialog` takes `trip` to switch its "Filed under" section to days.
+
+`/admin/trips/[trip]/[date]` is the admin month view for a day: every group's photos and day
+captions, grouped by uploader's group, unscoped like `/admin/[year]/[month]`. Its actions are
+`tripPhotoActions` wrapped one by one in `requireAdmin`, for the same reason as the month view's.
+
+Exports use the same background job as years (`ExportScope` kinds `trip` and `tripDay`), every
+group's photos, laid out `<Trip>/<NN Weekday Mon D>/<group>/`. The ZIP is named
+`Trip <name>.zip` or `Trip <name> -- Day N ....zip`.
 
 ### Managing tagged people
 

@@ -48,6 +48,7 @@
   // just be a dead end.
   const menu: Menu = $derived([
     { title: 'Years', popover: false,  href: '/' },
+    ...(data.hasTrips ? [{ title: 'Trips', popover: false, href: '/trips' } as Menu[number]] : []),
     { title: 'Upload', popover: false,  href: '/upload' },
     ...(data.user?.role === 'admin'
       ? [{ title: 'Admin', popover: false, href: '/admin' } as Menu[number]]

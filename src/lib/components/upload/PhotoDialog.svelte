@@ -8,6 +8,7 @@
   import { page } from '$app/state';
   import { bookYearOf, calendarYearOf, monthLabel, stepMonth } from '$lib/yearbook/calendar';
   import { dateToDateStringFormMonthDayYear, monthsFull } from '$lib/helpers';
+  import { addDays, dayNumber, longDate, shortDate, tripDays, isWithin } from '$lib/trips/dates';
   import { CalendarClock, Camera, ChevronLeft, ChevronRight, MapPin, Trash2 } from 'lucide-svelte';
 
   interface Person { id: string; name: string }
@@ -32,6 +33,17 @@
     capturedMonth: number;
     /** The capture date disagrees with the month it is filed in, and nobody has said it's fine. */
     misfiled: boolean;
+    /** `YYYY-MM-DD` it was taken, for a photo in a trip. */
+    capturedDay?: string;
+  }
+
+  /** The trip and day on screen, when the dialog sits on a trip day page. */
+  interface TripDay {
+    id: string;
+    startDate: string;
+    endDate: string;
+    /** The day this photo is filed on. */
+    date: string;
   }
 
   interface Props {
@@ -57,6 +69,11 @@
     basePath?: string;
     /** Group a person added from here should join. See PeoplePicker. */
     familyId?: string | null;
+    /**
+     * Set on a trip day page. The photo then moves between the trip's days rather than
+     * between months, and `year`/`month` are ignored.
+     */
+    trip?: TripDay | null;
     onclose: () => void;
   }
 
@@ -70,8 +87,27 @@
     locked = false,
     basePath = '/upload',
     familyId = null,
+    trip = null,
     onclose
   }: Props = $props();
+
+  const days = $derived(trip === null ? [] : tripDays(trip.startDate, trip.endDate));
+  const dayLabel = (date: string) =>
+    trip === null ? date : `Day ${dayNumber(date, trip.startDate)} · ${shortDate(date)}`;
+  const previousDay = $derived(
+    trip === null || trip.date <= trip.startDate ? null : addDays(trip.date, -1)
+  );
+  const nextDay = $derived(trip === null || trip.date >= trip.endDate ? null : addDays(trip.date, 1));
+  let pickDay = $state('');
+  $effect.pre(() => {
+    pickDay = trip?.date ?? '';
+  });
+  /** Where the capture date says this photo belongs, when that is a day of the trip. */
+  const capturedTripDay = $derived(
+    trip !== null && image?.capturedDay !== undefined && isWithin(image.capturedDay, trip.startDate, trip.endDate)
+      ? image.capturedDay
+      : null
+  );
 
   // A stable id lets the Save button live outside the <form> it submits, which keeps the
   // "add someone new" form in PeoplePicker from being nested inside it -- HTML forbids that.
@@ -226,6 +262,11 @@
     const moved = result.type === 'success' ? result.data : null;
     const id = image?.id ?? null;
 
+    if (typeof moved?.trip === 'string' && typeof moved?.date === 'string' && id !== null) {
+      await goto(`${basePath}/${moved.trip}/${moved.date}?photo=${id}`, { invalidateAll: true });
+      return;
+    }
+
     if (typeof moved?.year === 'number' && typeof moved?.month === 'number' && id !== null) {
       // Navigate with the photo id in the URL and leave the dialog open: you stay on the
       // photo while the month around it changes. Closing first and reopening would flicker,
@@ -239,7 +280,11 @@
   };
 
   const capturedIn = $derived(
-    image === null ? '' : `${monthsFull[image.capturedMonth - 1]} ${image.capturedYear}`
+    image === null
+      ? ''
+      : trip !== null && image.capturedDay !== undefined
+        ? longDate(image.capturedDay)
+        : `${monthsFull[image.capturedMonth - 1]} ${image.capturedYear}`
   );
 
   const camera = $derived(
@@ -419,7 +464,69 @@
               />
             </div>
 
-            {#if canManage}
+            {#if canManage && trip !== null}
+              <div>
+                <span class="block text-sm font-medium text-gray-900 dark:text-white">Filed under</span>
+                <div class="mt-1.5 flex items-center gap-1.5">
+                  <form method="POST" action="?/moveToDay" use:enhance={moveHandler}>
+                    <input type="hidden" name="id" value={image.id} />
+                    <input type="hidden" name="date" value={previousDay ?? ''} />
+                    <button
+                      type="submit"
+                      data-testid="move-prev"
+                      disabled={previousDay === null}
+                      title={previousDay === null ? 'This is the first day' : `Move to ${dayLabel(previousDay)}`}
+                      aria-label={previousDay === null ? 'This is the first day' : `Move to ${dayLabel(previousDay)}`}
+                      class="rounded-md p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900 disabled:invisible dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white"
+                    >
+                      <ChevronLeft class="size-4" />
+                    </button>
+                  </form>
+
+                  <span class="grow text-center text-sm text-gray-700 dark:text-gray-300">
+                    {dayLabel(trip.date)}
+                  </span>
+
+                  <form method="POST" action="?/moveToDay" use:enhance={moveHandler}>
+                    <input type="hidden" name="id" value={image.id} />
+                    <input type="hidden" name="date" value={nextDay ?? ''} />
+                    <button
+                      type="submit"
+                      data-testid="move-next"
+                      disabled={nextDay === null}
+                      title={nextDay === null ? 'This is the last day' : `Move to ${dayLabel(nextDay)}`}
+                      aria-label={nextDay === null ? 'This is the last day' : `Move to ${dayLabel(nextDay)}`}
+                      class="rounded-md p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900 disabled:invisible dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white"
+                    >
+                      <ChevronRight class="size-4" />
+                    </button>
+                  </form>
+                </div>
+
+                <form method="POST" action="?/moveToDay" use:enhance={moveHandler} class="mt-1.5 flex gap-1.5">
+                  <input type="hidden" name="id" value={image.id} />
+                  <select
+                    name="date"
+                    bind:value={pickDay}
+                    aria-label="Day"
+                    data-testid="move-day"
+                    class="grow rounded-md bg-white px-2 py-1 text-xs text-gray-900 outline-1 -outline-offset-1 outline-gray-300 dark:bg-white/5 dark:text-white dark:outline-white/10"
+                  >
+                    {#each days as day (day)}
+                      <option value={day} class="dark:bg-gray-800">{dayLabel(day)}</option>
+                    {/each}
+                  </select>
+                  <button
+                    type="submit"
+                    data-testid="move-apply"
+                    disabled={pickDay === trip.date}
+                    class="rounded-md bg-gray-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-gray-700 disabled:opacity-40 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+                  >
+                    Move
+                  </button>
+                </form>
+              </div>
+            {:else if canManage}
               <div>
                 <span class="block text-sm font-medium text-gray-900 dark:text-white">Filed under</span>
                 <div class="mt-1.5 flex items-center gap-1.5">
@@ -495,22 +602,37 @@
               <div class="rounded-lg bg-amber-50 p-2.5 outline outline-amber-200 dark:bg-amber-500/10 dark:outline-amber-500/20">
                 <p class="flex items-start gap-1.5 text-xs text-amber-900 dark:text-amber-200">
                   <CalendarClock class="mt-0.5 size-3.5 shrink-0" />
-                  <span>This photo was taken in <strong>{capturedIn}</strong>.</span>
+                  <span>This photo was taken {trip === null ? 'in' : 'on'} <strong>{capturedIn}</strong>.</span>
                 </p>
 
                 {#if canManage}
                   <div class="mt-2 flex flex-wrap gap-2">
                     <!-- Sibling forms, not nested: both live outside the details form above. -->
-                    <form
-                      method="POST"
-                      action="?/refile"
-                      use:enhance={moveHandler}
-                    >
-                      <input type="hidden" name="id" value={image.id} />
-                      <button type="submit" class="rounded-md bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-500">
-                        Move to {capturedIn}
-                      </button>
-                    </form>
+                    {#if trip === null}
+                      <form
+                        method="POST"
+                        action="?/refile"
+                        use:enhance={moveHandler}
+                      >
+                        <input type="hidden" name="id" value={image.id} />
+                        <button type="submit" class="rounded-md bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-500">
+                          Move to {capturedIn}
+                        </button>
+                      </form>
+                    {:else if capturedTripDay !== null}
+                      <!-- Only a day of this trip is on offer: a trip photo never leaves its trip
+                           from here, so a photo taken outside it can only be kept or deleted. -->
+                      <form method="POST" action="?/refileDay" use:enhance={moveHandler}>
+                        <input type="hidden" name="id" value={image.id} />
+                        <button
+                          type="submit"
+                          data-testid="refile-day"
+                          class="rounded-md bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-500"
+                        >
+                          Move to {dayLabel(capturedTripDay)}
+                        </button>
+                      </form>
+                    {/if}
 
                     <form
                       method="POST"
@@ -526,7 +648,7 @@
                       <input type="hidden" name="id" value={image.id} />
                       <button
                         type="submit"
-                        title="Keep this photo in this month and stop showing the warning"
+                        title="Keep this photo {trip === null ? 'in this month' : 'on this day'} and stop showing the warning"
                         class="rounded-md px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-500/20"
                       >
                         Dismiss
@@ -595,7 +717,7 @@
                 </form>
               {:else}
                 <span class="text-xs text-gray-400">
-                  {locked ? 'Locked for the yearbook' : 'Uploaded by someone else'}
+                  {locked ? (trip === null ? 'Locked for the yearbook' : 'Locked for the trip album') : 'Uploaded by someone else'}
                 </span>
               {/if}
 

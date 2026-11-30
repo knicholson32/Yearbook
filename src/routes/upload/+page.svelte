@@ -6,6 +6,7 @@
   import { invalidateAll } from '$app/navigation';
   import Dropzone from '$lib/components/upload/Dropzone.svelte';
   import Avatar from '$lib/components/Avatar.svelte';
+  import TripBook from '$lib/components/trips/TripBook.svelte';
   import { bookSpan, carriedYear } from '$lib/yearbook/calendar';
 
   interface Props {
@@ -199,4 +200,22 @@
       </a>
     {/if}
   </div>
+
+  {#if data.trips.length > 0}
+    <!-- Trips in this book, each its own album filled a day at a time. They are not part of
+         the months above: a photo goes into a trip, a month, or both, as the group chooses. -->
+    <section class="mt-10" data-testid="upload-trips">
+      <h2 class="text-base font-semibold text-gray-900 dark:text-white">Trips</h2>
+      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+        Albums of their own, filled in a day at a time.
+      </p>
+      <ul class="mt-4 grid grid-cols-3 gap-4 sm:grid-cols-5 lg:grid-cols-7">
+        {#each data.trips as trip (trip.id)}
+          <li>
+            <TripBook book={trip} href="/upload/trips/{trip.id}" size="small" showStatus />
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 </div>

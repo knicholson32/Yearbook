@@ -43,7 +43,7 @@ const embeddedCovers = new Map<string, string>();
  * photo is ghosted to 45% opacity, where HDR and fine detail are both invisible, so a lossy
  * SDR copy loses nothing that can be seen.
  */
-const embedCover = async (id: string, updatedAt: Date, bytes: Uint8Array): Promise<string> => {
+export const embedCover = async (id: string, updatedAt: Date, bytes: Uint8Array): Promise<string> => {
 	const key = `${id}:${updatedAt.getTime()}`;
 	const cached = embeddedCovers.get(key);
 	if (cached !== undefined) return cached;

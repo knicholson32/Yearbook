@@ -41,6 +41,11 @@ model Image {
 
   month Month? @relation(fields: [monthId], references: [id])
 
+  /// Set instead of `month` for a photo in a trip album. A photo lives in exactly one place:
+  /// a month, a year's pending queue, or a day of a trip.
+  tripDay   TripDay? @relation(fields: [tripDayId], references: [id])
+  tripDayId String?
+
   /// Set when a photo was uploaded to a year but could not be placed in a month -- its
   /// capture date fell outside that year, or it had none. It waits here until someone
   /// files it. A photo is either in a month or pending, never both.
@@ -100,6 +105,7 @@ model Image {
 
   @@index([monthId, sort])
   @@index([pendingForId])
+  @@index([tripDayId, sort])
   @@map("images")
 }
 
@@ -182,6 +188,7 @@ model Family {
   people Person[]
 
   captions MonthCaption[]
+  tripCaptions TripDayCaption[]
 
   @@map("families")
 }
@@ -213,4 +220,75 @@ model User {
   personId     String  @unique
 
   @@map("users")
+}
+
+// ------------------------------------------------------------------------------------------------
+// Trips
+// ------------------------------------------------------------------------------------------------
+
+/// A trip album: a short run of days with its own book, created by an admin.
+///
+/// Photos are filed by day rather than by month. A trip belongs to the yearbook its first day
+/// falls in (see `$lib/trips/dates`), which is where it shows as a small book; it is not part
+/// of that year's months, and publishing or locking either one leaves the other alone.
+model Trip {
+  id   String @id @default(uuid())
+  name String
+
+  /// Calendar dates, `YYYY-MM-DD`, inclusive. Strings rather than DateTimes: a trip day is a
+  /// date on a wall calendar, and a timestamp would drag a time zone into every comparison.
+  startDate String
+  endDate   String
+
+  /// Photos each group should aim for per day. Null means no target.
+  photosPerDay Int?
+
+  /// Same meaning as on `Year`: published puts it on the Trips shelf for everyone and freezes
+  /// it; locked freezes it without publishing.
+  published   Boolean   @default(false)
+  locked      Boolean   @default(false)
+  publishedAt DateTime?
+
+  /// Link to a printed photo book of the trip, if one was ordered.
+  photobookUrl String?
+
+  createdAt DateTime @default(now())
+
+  days TripDay[]
+
+  @@map("trips")
+}
+
+model TripDay {
+  id     String @id @default(uuid())
+  trip   Trip   @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  tripId String
+
+  /// `YYYY-MM-DD`, within the trip's dates.
+  date String
+
+  images   Image[]
+  captions TripDayCaption[]
+
+  @@unique([tripId, date])
+  @@map("trip_days")
+}
+
+/// A group's note about one day of a trip. Scoped to the family like `MonthCaption`.
+model TripDayCaption {
+  id String @id @default(uuid())
+
+  day   TripDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  dayId String
+
+  family   Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  familyId String
+
+  text String
+
+  updatedAt DateTime @default(now()) @updatedAt
+  updatedBy String?
+
+  @@unique([dayId, familyId])
+  @@map("trip_day_captions")
 }
