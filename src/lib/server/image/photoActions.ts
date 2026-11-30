@@ -73,6 +73,34 @@ export const photoActions = {
     return { success: true };
   },
 
+  /**
+   * Save only who is in a photo. The dialog calls this on every tick in the people list, so
+   * tags save as they change; it leaves the caption alone so a half-typed one is not saved
+   * along with them. The caption still goes through `details` and its Save button.
+   */
+  tags: async ({ request, locals }) => {
+    const data = await request.formData();
+    const id = data.get('id')?.toString();
+    if (id === undefined || id === '') return fail(400, { message: 'Missing photo id' });
+
+    const { error: denied } = await authorize(locals, id);
+    if (denied !== null) return denied;
+
+    const personIds = data.getAll('people').map((p) => p.toString()).filter((p) => p !== '');
+
+    try {
+      await prisma.image.update({
+        where: { id },
+        data: { includes: { set: personIds.map((personId) => ({ id: personId })) } }
+      });
+    } catch (e) {
+      console.log('Error saving photo tags', e);
+      return fail(500, { message: 'Could not save who is in it. See logs.' });
+    }
+
+    return { success: true };
+  },
+
   /** Remove a photo and its derivatives. */
   delete: async ({ request, locals }) => {
     const data = await request.formData();

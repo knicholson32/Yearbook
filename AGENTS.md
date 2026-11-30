@@ -173,6 +173,7 @@ many of the same thing — `[data-person="<id>"]`, `[data-photo="<id>"]`, `[data
 | `misfiled-badge` | `/upload/[year]/[month]` | Capture-date mismatch marker |
 | `photo-dialog` | PhotoDialog | The dialog itself |
 | `photo-caption` | PhotoDialog | Caption textarea |
+| `tags-status` | PhotoDialog | Tag count plus the autosave state (Saving… / Saved / Not saved) |
 | `photo-full` | PhotoDialog | The full-size photo. Two blurred placeholders precede it (a `object-cover` backdrop and an `object-contain` one aligned to the real image), so select this rather than `img` |
 | `photo-save` / `photo-cancel` | PhotoDialog | Footer buttons |
 | `photo-delete` | PhotoDialog | Delete (only when you may manage the photo) |

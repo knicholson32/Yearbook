@@ -25,6 +25,8 @@
      * plainly will not.
      */
     disabled?: boolean;
+    /** Called with the new list whenever the user changes it, so the caller can save it. */
+    onchange?: (selected: string[]) => void;
   }
 
   let {
@@ -32,7 +34,8 @@
     families,
     selected = $bindable(),
     familyId = null,
-    disabled = false
+    disabled = false,
+    onchange
   }: Props = $props();
 
   let query = $state('');
@@ -82,6 +85,7 @@
   const toggle = (id: string) => {
     if (disabled) return;
     selected = selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id];
+    onchange?.(selected);
   };
 </script>
 
@@ -138,7 +142,10 @@
         use:enhance={() => async ({ result, update }) => {
           if (result.type === 'success') {
             const id = (result.data as { personId?: string })?.personId;
-            if (id !== undefined) selected = [...selected, id];
+            if (id !== undefined) {
+              selected = [...selected, id];
+              onchange?.(selected);
+            }
             newName = '';
             adding = false;
             addError = null;

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
+  import { deserialize, enhance } from '$app/forms';
+  import { untrack } from 'svelte';
   import { goto, invalidateAll } from '$app/navigation';
   import * as Dialog from '$lib/components/ui/dialog';
   import PeoplePicker from './PeoplePicker.svelte';
@@ -87,14 +88,74 @@
   let message = $state<string | null>(null);
 
   // Reset the draft whenever a different photo is opened.
+  //
+  // Keyed on the id alone. Tags autosave and then refresh the page's data, which hands this
+  // component a new `image` object for the same photo; reacting to that would throw away a
+  // caption being typed and fade the already-loaded photo out.
+  // Through a derived: reading `image?.id` directly would make the effect depend on the
+  // `image` object itself, and every refresh hands over a new one.
+  const imageId = $derived(image?.id ?? null);
   $effect(() => {
-    if (image === null) return;
-    loaded = false;
-    blurLoaded = false;
-    selected = image.includes.map((p) => p.id);
-    caption = image.caption ?? '';
-    message = null;
+    if (imageId === null) return;
+    untrack(() => {
+      if (image === null) return;
+      loaded = false;
+      blurLoaded = false;
+      selected = image.includes.map((p) => p.id);
+      caption = image.caption ?? '';
+      message = null;
+      tagState = 'idle';
+    });
   });
+
+  /**
+   * Tags save as they change. One request at a time: a tick made while one is in flight
+   * waits and then sends the latest list, so quick clicks cannot land out of order and leave
+   * an older list as the last one written.
+   */
+  let tagState = $state<'idle' | 'saving' | 'saved' | 'failed'>('idle');
+  let tagsInFlight = false;
+  let tagsQueued: { id: string; people: string[] } | null = null;
+
+  const saveTags = async (people: string[]) => {
+    if (image === null || !canManage) return;
+    tagsQueued = { id: image.id, people: [...people] };
+    if (tagsInFlight) return;
+
+    tagsInFlight = true;
+    tagState = 'saving';
+    while (tagsQueued !== null) {
+      const next: { id: string; people: string[] } = tagsQueued;
+      tagsQueued = null;
+      const body = new FormData();
+      body.set('id', next.id);
+      for (const person of next.people) body.append('people', person);
+      try {
+        const response = await fetch('?/tags', {
+          method: 'POST',
+          body,
+          headers: { 'x-sveltekit-action': 'true' }
+        });
+        const result = deserialize(await response.text());
+        if (result.type !== 'success') {
+          message =
+            result.type === 'failure'
+              ? ((result.data as { message?: string })?.message ?? 'Could not save who is in it')
+              : 'Could not save who is in it';
+          tagState = 'failed';
+          continue;
+        }
+        if (tagsQueued === null) tagState = 'saved';
+      } catch (e) {
+        message = 'Could not save who is in it. Check your connection.';
+        tagState = 'failed';
+      }
+    }
+    tagsInFlight = false;
+    // Refresh the page behind the dialog so the grid's tag line matches. The reset above is
+    // keyed on the photo id, so this does not disturb what is open.
+    if (tagState === 'saved') await invalidateAll();
+  };
 
   // A thumbnail already in cache can finish loading before the reset above clears the flag,
   // and a decoded image fires no second `load`, which would leave the placeholder stuck at
@@ -336,12 +397,26 @@
 
             <div>
               <span class="block text-sm font-medium text-gray-900 dark:text-white">Who's in it</span>
-              <p class="mt-0.5 mb-2 text-xs text-gray-500 dark:text-gray-400">
+              <p class="mt-0.5 mb-2 text-xs text-gray-500 dark:text-gray-400" data-testid="tags-status">
                 {selected.length === 0 ? 'Nobody tagged yet' : `${selected.length} tagged`}
+                {#if tagState === 'saving'}
+                  &middot; Saving…
+                {:else if tagState === 'saved'}
+                  &middot; <span class="text-emerald-600 dark:text-emerald-400">Saved</span>
+                {:else if tagState === 'failed'}
+                  &middot; <span class="text-red-600 dark:text-red-400">Not saved</span>
+                {/if}
               </p>
               <!-- Read-only when this photo cannot be edited: another group's, or a year
                    that has been published or locked. -->
-              <PeoplePicker {people} {families} {familyId} disabled={!canManage} bind:selected />
+              <PeoplePicker
+                {people}
+                {families}
+                {familyId}
+                disabled={!canManage}
+                bind:selected
+                onchange={saveTags}
+              />
             </div>
 
             {#if canManage}
