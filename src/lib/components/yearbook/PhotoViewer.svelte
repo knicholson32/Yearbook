@@ -25,7 +25,6 @@
 
   interface ViewerPhoto {
     id: string;
-    caption: string | null;
     hex: string;
     width: number;
     height: number;
@@ -618,7 +617,7 @@
               src="/api/image/{slide.photo.id}/2048"
               srcset={srcsetFor(slide.photo.id, slide.photo.width, 768)}
               sizes="100vw"
-              alt={slide.photo.caption ?? 'Photograph'}
+              alt="Photograph"
               decoding="async"
               data-testid={slide.i === index ? 'viewer-image' : 'viewer-image-off'}
               onload={(event) => {
@@ -648,14 +647,6 @@
       </figure>
     {/each}
 
-    {#if current.caption !== null && current.caption.trim() !== ''}
-      <p
-        class="caption pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-6 pt-16 pb-[calc(env(safe-area-inset-bottom)_+_2rem)] text-center text-sm leading-relaxed text-white/90 sm:text-base"
-        data-testid="viewer-caption"
-      >
-        <span class="mx-auto block max-w-2xl">{current.caption}</span>
-      </p>
-    {/if}
 
     <!-- Controls sit above the photo but never over its middle. -->
     <button
@@ -702,12 +693,6 @@
 {/if}
 
 <style>
-  .caption {
-    font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman',
-      serif;
-    font-style: italic;
-  }
-
   /*
    * Each slide sits one screen-width away per step from the current one, plus whatever the
    * finger has dragged. The gap keeps neighbouring photographs from touching while sliding.

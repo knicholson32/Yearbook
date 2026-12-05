@@ -80,7 +80,7 @@
             src="/api/image/{image.id}/512"
             srcset="/api/image/{image.id}/256 256w, /api/image/{image.id}/512 512w"
             sizes="7rem"
-            alt={image.caption ?? 'Unfiled photo'}
+            alt="Taken {dateToDateStringFormMonthDayYear(image.date)}"
             loading="lazy"
             class="h-20 w-28 shrink-0 rounded-md object-cover"
             style="background-color: {image.hex}"
@@ -111,12 +111,6 @@
                 {image.capturedYear}
               </span>
             </p>
-
-            {#if image.caption !== null && image.caption.trim() !== ''}
-              <p class="mt-1 truncate text-xs text-gray-500 italic dark:text-gray-400">
-                {image.caption}
-              </p>
-            {/if}
           </div>
 
           <form method="POST" action="?/assign" use:enhance class="flex gap-1.5">

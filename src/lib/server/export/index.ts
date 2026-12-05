@@ -135,7 +135,6 @@ const imagesForScope = async (scope: ExportScope) => {
 			original: true,
 			originalExtension: true,
 			date: true,
-			caption: true,
 			month: { select: { month: true, yearId: true } },
 			tripDay: { select: { date: true, trip: { select: { name: true, startDate: true } } } },
 			uploadedBy: {
@@ -280,8 +279,7 @@ const run = async (job: ExportJob, images: ScopedImage[]): Promise<void> => {
 				String(taken.getUTCMonth() + 1).padStart(2, '0'),
 				String(taken.getUTCDate()).padStart(2, '0')
 			].join('-');
-			const caption = image.caption === null ? '' : ` ${image.caption}`;
-			const name = sanitizeSegment(`${stamp}${caption} ${image.id.slice(0, 8)}`);
+			const name = sanitizeSegment(`${stamp} ${image.id.slice(0, 8)}`);
 
 			job.current = `${name}.jpg`;
 

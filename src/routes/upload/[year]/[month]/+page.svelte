@@ -2,11 +2,11 @@
   import { enhance } from '$app/forms';
   import { invalidateAll, replaceState } from '$app/navigation';
   import { page } from '$app/state';
-  import { monthsFull, basicPlural, joinWithLimit, firstName } from '$lib/helpers';
+  import { monthsFull, basicPlural, joinWithLimit, firstName, dateToDateStringFormMonthDayYear } from '$lib/helpers';
   import Dropzone from '$lib/components/upload/Dropzone.svelte';
   import PhotoDialog from '$lib/components/upload/PhotoDialog.svelte';
   import { monthLabel, stepMonth } from '$lib/yearbook/calendar';
-  import { ArrowLeft, CalendarClock, ChevronLeft, ChevronRight, MessageSquareText, Users, Lock, CircleCheck } from 'lucide-svelte';
+  import { ArrowLeft, CalendarClock, ChevronLeft, ChevronRight, Users, Lock, CircleCheck } from 'lucide-svelte';
 
   interface Props {
     data: import('./$types').PageData;
@@ -227,7 +227,7 @@
               src="/api/image/{image.id}/512"
               srcset="/api/image/{image.id}/512 512w, /api/image/{image.id}/768 768w, /api/image/{image.id}/1024 1024w, /api/image/{image.id}/2048 2048w"
               sizes={tileSizes}
-              alt={image.caption ?? 'Uploaded photo'}
+              alt="Taken {dateToDateStringFormMonthDayYear(image.date)}"
               loading="lazy"
               class="aspect-square w-full object-cover transition duration-300 group-hover:brightness-90"
               style="background-color: {image.hex}"
@@ -286,12 +286,6 @@
             {:else}
               <p class="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-500">
                 <Users class="size-3 shrink-0" /> Nobody tagged
-              </p>
-            {/if}
-            {#if image.caption !== null}
-              <p class="flex items-center gap-1 text-xs text-gray-400">
-                <MessageSquareText class="size-3 shrink-0" />
-                <span class="truncate">{image.caption}</span>
               </p>
             {/if}
           </div>

@@ -19,7 +19,6 @@
 
 export interface LayoutPhoto {
 	id: string;
-	caption: string | null;
 	hex: string;
 	width: number;
 	height: number;
@@ -61,8 +60,6 @@ export interface MonthPages {
 	month: number;
 	count: number;
 	blocks: Block[];
-	/** Photos in this month carrying a caption, used for the month's opening quote. */
-	captioned: number;
 }
 
 /**
@@ -91,26 +88,12 @@ const MAX_ROW_ASPECT = 4.2;
 /**
  * Whether a photo should be given the whole width to itself.
  *
- * Two reasons to promote one: it opens a month, or it carries a caption long enough to be a
- * story rather than a label. Both are editorial signals that already exist in the data --
- * nobody has to mark a photo as important.
+ * The photo that opens a month of three or more. That is an editorial signal that already
+ * exists in the data -- nobody has to mark a photo as important. (A long caption once earned
+ * it too; photos no longer carry captions, so position is the only signal left.)
  */
-const isFeature = (
-	photo: LayoutPhoto,
-	indexInMonth: number,
-	total: number,
-	sinceLastFeature: number
-): boolean => {
-	if (total >= 3 && indexInMonth === 0) return true;
-
-	// A month where everything is captioned would otherwise become a column of full-width
-	// photos -- which is not a yearbook, it is a slideshow. Features have to earn their place
-	// by being spaced out, so there is something for them to stand out from.
-	if (sinceLastFeature < 3) return false;
-
-	const caption = photo.caption?.trim() ?? '';
-	return caption.length >= 60;
-};
+const isFeature = (indexInMonth: number, total: number): boolean =>
+	total >= 3 && indexInMonth === 0;
 
 /**
  * Lay out one month.
@@ -151,17 +134,12 @@ export const planMonth = (month: number, photos: LayoutPhoto[]): MonthPages => {
 		pending = [];
 	};
 
-	let sinceLastFeature = Number.MAX_SAFE_INTEGER;
-
 	photos.forEach((photo, index) => {
-		if (isFeature(photo, index, photos.length, sinceLastFeature)) {
+		if (isFeature(index, photos.length)) {
 			flush(false);
 			blocks.push({ kind: 'feature', photo, aspect: aspectOf(photo) });
-			sinceLastFeature = 0;
 			return;
 		}
-
-		sinceLastFeature += 1;
 
 		pending.push(photo);
 		const total = pending.map(aspectOf).reduce((sum, a) => sum + a, 0);
@@ -173,8 +151,7 @@ export const planMonth = (month: number, photos: LayoutPhoto[]): MonthPages => {
 	return {
 		month,
 		count: photos.length,
-		blocks,
-		captioned: photos.filter((photo) => (photo.caption?.trim() ?? '') !== '').length
+		blocks
 	};
 };
 

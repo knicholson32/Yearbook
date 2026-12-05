@@ -16,7 +16,7 @@ export const load = async ({ locals }) => {
     where: { isHDR: true },
     orderBy: { updatedAt: 'desc' },
     take: 8,
-    select: { id: true, width: true, height: true, caption: true, hex: true }
+    select: { id: true, width: true, height: true, hex: true }
   });
 
   const sdr = await prisma.image.findFirst({

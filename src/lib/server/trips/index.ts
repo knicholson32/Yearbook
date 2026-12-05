@@ -138,7 +138,6 @@ const embeddedSources = async (ids: string[]): Promise<Map<string, string>> => {
 
 const PHOTO_SELECT = {
 	id: true,
-	caption: true,
 	hex: true,
 	width: true,
 	height: true,

@@ -32,8 +32,15 @@ After completing the code, ask the user if they want a playground link. Only cal
 
 `.github/workflows/docker-build.yml` builds `docker/Dockerfile` (`--target prod`) on every
 push to `main` or `develop` and pushes to Docker Hub as `vars.REGISTRY_IMAGE`. The matrix
-currently builds `linux/amd64` only; `linux/arm64` is commented out, and the digest
-artifacts are named per platform so uncommenting it does not collide.
+builds `linux/amd64` and `linux/arm64`; the digest artifacts are named per platform so the
+two do not collide.
+
+**Node 24 everywhere.** The image pins `NODE_VERSION` in the Dockerfile, `package.json`
+declares `engines.node >=24` with `@types/node` on the 24 line (so code cannot type-check
+against APIs the runtime lacks), and `.nvmrc` pins the same exact version as the Dockerfile -- bump the two together. The workflow's actions
+are pinned to the majors that run on Node 24 (`checkout@v7`, `upload-artifact@v7`,
+`download-artifact@v8`, `docker/*` v4/v6/v7); an older major falls back to the retired
+Node 20 runtime. `download-artifact@v8` fails on a digest mismatch by default.
 
 Things that were wrong here once and are easy to reintroduce:
 
@@ -172,10 +179,9 @@ many of the same thing — `[data-person="<id>"]`, `[data-photo="<id>"]`, `[data
 | `photo-tile` | `/upload/[year]/[month]` | A photo in the grid; also `[data-photo]` |
 | `misfiled-badge` | `/upload/[year]/[month]` | Capture-date mismatch marker |
 | `photo-dialog` | PhotoDialog | The dialog itself |
-| `photo-caption` | PhotoDialog | Caption textarea |
 | `tags-status` | PhotoDialog | Tag count plus the autosave state (Saving… / Saved / Not saved) |
 | `photo-full` | PhotoDialog | The full-size photo. Two blurred placeholders precede it (a `object-cover` backdrop and an `object-contain` one aligned to the real image), so select this rather than `img` |
-| `photo-save` / `photo-cancel` | PhotoDialog | Footer buttons |
+| `photo-done` | PhotoDialog | Closes the dialog. There is no Save: tags autosave, and photos have no caption |
 | `photo-delete` | PhotoDialog | Delete (only when you may manage the photo) |
 | `move-prev` / `move-next` | PhotoDialog | Shift a month back or forward |
 | `move-apply` | PhotoDialog | Apply the month/year picker |
@@ -276,7 +282,7 @@ refuses (409) while photos or captions sit on a day the new range drops; extendi
 allowed. Only an empty trip can be deleted. All admin trip actions call `requireAdmin`
 themselves (`$lib/server/trips/admin.ts`).
 
-The photo dialog's actions are split: `commonPhotoActions` (by photo id: details, tags,
+The photo dialog's actions are split: `commonPhotoActions` (by photo id: tags,
 delete, dismiss, createPerson) are shared; month pages add `move`/`moveToMonth`/`refile`,
 trip day pages add `move`/`moveToDay`/`refileDay` (`$lib/server/trips/photoActions.ts`).
 `PhotoDialog` takes `trip` to switch its "Filed under" section to days.
@@ -479,7 +485,7 @@ exempt — see the admin section.
 
 **Taggable people are deliberately not scoped.** Groups mix at the events these photos come
 from, so a photo often contains people from another family and has to be able to say so. Any
-user may tag any person; the `details` action has never restricted which ids it accepts, and
+user may tag any person; the `tags` action has never restricted which ids it accepts, and
 the picker lists everyone. Do not "fix" this by scoping the people query — that is a
 requirement, not an oversight. The families list *is* scoped, because it only decides which
 group a newly added person joins.
@@ -694,7 +700,7 @@ either -- an explicit width wins over the ratio, the box stops matching the phot
 bars come back.
 
 Selectors: `shelf`, `shelf-empty`, `aurora`, `yearbook-cover`, `yearbook-month`,
-`yearbook-feature`, `book-photo`, `photo-viewer`, `viewer-image`, `viewer-caption`,
+`yearbook-feature`, `book-photo`, `photo-viewer`, `viewer-image`,
 `viewer-prev`/`viewer-next`, `viewer-close`, `viewer-position`, `prev-year`/`next-year`,
 `publish-panel`, `toggle-published`, `year-title`.
 
@@ -790,6 +796,33 @@ Most settings on the profile page are site-wide but editable by any signed-in me
 `upload.monthColumns` and `years.background` only adjust a view. `general.familyName` names
 the household, so its action calls `requireAdmin` and the control is hidden for everyone
 else. A new setting needs that decision made explicitly; the page is not admin-only.
+
+### Captions are per month, not per photo
+
+Photos used to carry their own caption; that was removed in favour of each group's month (and
+trip day) caption. Nothing reads or writes `Image.caption` any more -- the column is kept only
+so captions typed before the change survive, and can be dropped in a migration. The book
+layout's feature rule lost its "long caption" trigger with it: only a month's opening photo is
+a feature now.
+
+`/admin/<year>/captions` lists every group's month captions for a book, in book order, with
+empty months shown as gaps, then the trip day captions of every trip in that book (a trip is in
+the book its first day falls in, `tripBookYear` -- so with a December start a trip from 28
+December is under the next year). Trips with no captions are listed on the page but left out of
+the file. `/admin/<year>/captions/download` serves the same as `Captions <year>.txt` (UTF-8
+with BOM, CRLF). Both read through `yearCaptions` in `$lib/server/yearbook/captions.ts`, which
+is cross-group -- call it behind `requireAdmin` only. A caption that is only whitespace (a
+cleared textarea) is skipped. Selectors: `admin-captions-link`, `captions-download`,
+`captions-total`, `captions-month` (`[data-month]`), `captions-month-empty`, `captions-trip`
+(`[data-trip]`), `captions-trip-empty`, `captions-day` (`[data-date]`), `captions-entry`
+(`[data-family]`).
+
+Each trip has the same thing on its own: `/admin/trips/<trip>/captions` (every day of the trip,
+gaps shown) and `.../captions/download` (`Captions <trip name>.txt`), linked from the trip's
+admin page. The trip name is free text, so the download sends it in `filename*` (RFC 5987)
+with an ASCII-only `filename` fallback -- a raw emoji in a header value throws. Selectors:
+`trip-captions-link`, `trip-captions-download`, `trip-captions-total`, plus `captions-day`,
+`captions-day-empty` and `captions-entry` as above.
 
 ### Admin dashboard and exports
 

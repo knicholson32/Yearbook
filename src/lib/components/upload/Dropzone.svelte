@@ -28,7 +28,6 @@
     uploader: string;
     sameGroup: boolean;
     filed: string | null;
-    caption: string | null;
     people: string[];
   }
 
@@ -412,9 +411,6 @@
                 {/if}
               </p>
 
-              {#if entry.duplicate.caption !== null && entry.duplicate.caption.trim() !== ''}
-                <p class="italic">&ldquo;{entry.duplicate.caption}&rdquo;</p>
-              {/if}
 
               {#if entry.duplicate.people.length > 0}
                 <p>Tagged: {entry.duplicate.people.join(', ')}</p>

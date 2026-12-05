@@ -79,7 +79,6 @@ export const load = async ({ params, locals }) => {
 
       return {
         id: image.id,
-        caption: image.caption,
         sort: image.sort,
         date: image.date,
         hex: image.hex,

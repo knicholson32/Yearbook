@@ -4,10 +4,10 @@
  * Several people photograph the same moment and then all upload it, or the same person
  * uploads a folder twice. Neither is an error worth refusing -- the upload goes through
  * either way -- but the uploader should be told, with enough detail to decide: who already
- * has it, where it is filed, what they called it, and who they tagged.
+ * has it, where it is filed, and who they tagged.
  *
  * **This reaches across groups on purpose.** A duplicate is only useful to know about if it
- * covers the whole book, so the warning can name a person and a caption from another family.
+ * covers the whole book, so the warning can name a person and their tags from another family.
  * It is the one place outside the admin area and a published yearbook that does so.
  */
 
@@ -61,7 +61,6 @@ export interface DuplicateMatch {
 	sameGroup: boolean;
 	/** "August 2026", or null while the match is still unfiled. */
 	filed: string | null;
-	caption: string | null;
 	people: string[];
 }
 
@@ -110,7 +109,6 @@ export const findDuplicate = async (
 		where: { id: best.id },
 		select: {
 			id: true,
-			caption: true,
 			pendingForId: true,
 			month: { select: { month: true, yearId: true } },
 			tripDay: { select: { date: true, trip: { select: { name: true, startDate: true } } } },
@@ -143,7 +141,6 @@ export const findDuplicate = async (
 				: month === null || year === null
 					? null
 					: monthLabel(year, month, offset),
-		caption: match.caption,
 		people: match.includes.map((person) => firstName(person.name))
 	};
 };

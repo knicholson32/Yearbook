@@ -67,7 +67,6 @@ export const load = async ({ params, locals }) => {
       const capturedDay = dayOfTimestamp(image.date);
       return {
         id: image.id,
-        caption: image.caption,
         sort: image.sort,
         date: image.date,
         hex: image.hex,

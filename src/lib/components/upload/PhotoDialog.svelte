@@ -15,7 +15,6 @@
   interface Family { id: string; label: string }
   interface Image {
     id: string;
-    caption: string | null;
     date: number;
     hex: string;
     includes: Person[];
@@ -109,13 +108,7 @@
       : null
   );
 
-  // A stable id lets the Save button live outside the <form> it submits, which keeps the
-  // "add someone new" form in PeoplePicker from being nested inside it -- HTML forbids that.
-  const FORM_ID = 'photo-details-form';
-
   let selected = $state<string[]>([]);
-  let caption = $state('');
-  let saving = $state(false);
   /** Whether the full-size photo has arrived; until then the blurred thumbnail shows. */
   let loaded = $state(false);
   /** The same for the thumbnail, so it fades in rather than popping in over the tint. */
@@ -126,8 +119,8 @@
   // Reset the draft whenever a different photo is opened.
   //
   // Keyed on the id alone. Tags autosave and then refresh the page's data, which hands this
-  // component a new `image` object for the same photo; reacting to that would throw away a
-  // caption being typed and fade the already-loaded photo out.
+  // component a new `image` object for the same photo; reacting to that would reset the
+  // picker mid-edit and fade the already-loaded photo out.
   // Through a derived: reading `image?.id` directly would make the effect depend on the
   // `image` object itself, and every refresh hands over a new one.
   const imageId = $derived(image?.id ?? null);
@@ -138,7 +131,6 @@
       loaded = false;
       blurLoaded = false;
       selected = image.includes.map((p) => p.id);
-      caption = image.caption ?? '';
       message = null;
       tagState = 'idle';
     });
@@ -372,7 +364,7 @@
               src={previewSrc}
               srcset={previewSrcset}
               sizes="(min-width: 1536px) 72rem, (min-width: 1280px) 52rem, (min-width: 1024px) 39rem, 100vw"
-              alt={image.caption ?? 'Uploaded photo'}
+              alt="Taken {dateToDateStringFormMonthDayYear(image.date)}"
               data-testid="photo-full"
               onload={() => (loaded = true)}
               class="absolute inset-0 size-full object-contain transition-opacity duration-300 {loaded
@@ -401,44 +393,6 @@
               </Dialog.Description>
             </Dialog.Header>
 
-            <form
-              id={FORM_ID}
-              method="POST"
-              action="?/details"
-              use:enhance={() => {
-                saving = true;
-                return async ({ result, update }) => {
-                  saving = false;
-                  if (result.type === 'failure') {
-                    message = (result.data as { message?: string })?.message ?? 'Could not save';
-                  } else {
-                    await update({ reset: false });
-                    onclose();
-                  }
-                };
-              }}
-            >
-              <input type="hidden" name="id" value={image.id} />
-
-              <label for="caption" class="block text-sm font-medium text-gray-900 dark:text-white">
-                Caption
-              </label>
-              <textarea
-                id="caption"
-                name="caption"
-                data-testid="photo-caption"
-                bind:value={caption}
-                rows="2"
-                disabled={!canManage}
-                placeholder="Where was this?"
-                class="mt-1 block w-full rounded-md bg-white px-3 py-1.5 text-sm text-gray-900 outline-1 -outline-offset-1 outline-gray-300 placeholder:text-gray-400 focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-600 disabled:opacity-60 dark:bg-white/5 dark:text-white dark:outline-white/10"
-              ></textarea>
-
-              <!-- The picker below only edits `selected`; these carry it into the submission. -->
-              {#each selected as personId (personId)}
-                <input type="hidden" name="people" value={personId} />
-              {/each}
-            </form>
 
             <div>
               <span class="block text-sm font-medium text-gray-900 dark:text-white">Who's in it</span>
@@ -607,7 +561,7 @@
 
                 {#if canManage}
                   <div class="mt-2 flex flex-wrap gap-2">
-                    <!-- Sibling forms, not nested: both live outside the details form above. -->
+                    <!-- Sibling forms, not nested: HTML forbids a form inside a form. -->
                     {#if trip === null}
                       <form
                         method="POST"
@@ -721,25 +675,15 @@
                 </span>
               {/if}
 
-              <div class="flex gap-2">
-                <button
-                  type="button"
-                  data-testid="photo-cancel"
-                  onclick={onclose}
-                  class="rounded-md px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  data-testid="photo-save"
-              form={FORM_ID}
-                  disabled={!canManage || saving}
-                  class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-                >
-                  {saving ? 'Saving…' : 'Save'}
-                </button>
-                  </div>
+              <!-- Tags save as they are ticked, so there is nothing left to submit here. -->
+              <button
+                type="button"
+                data-testid="photo-done"
+                onclick={onclose}
+                class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500"
+              >
+                Done
+              </button>
             </Dialog.Footer>
             </div>
         </div>

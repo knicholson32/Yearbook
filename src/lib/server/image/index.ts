@@ -400,7 +400,6 @@ export interface UploadImageOptions {
 	date?: number;
 	/** Position within the month. */
 	sort?: number;
-	caption?: string | null;
 	/** Region of the image to keep, as fractions. Null keeps the whole frame. */
 	crop?: CropRect | null;
 	/** The max upload size, in MB. */
@@ -532,7 +531,6 @@ export const uploadImage = async (
 				lens: meta.lens,
 				exif: meta.raw ?? undefined,
 				sort: options.sort ?? 0,
-				caption: options.caption ?? null,
 				cropX: options.crop?.x ?? null,
 				cropY: options.crop?.y ?? null,
 				cropWidth: options.crop?.width ?? null,

@@ -16,6 +16,7 @@
     EyeOff,
     Lock,
     LockOpen,
+    MessageSquareText,
     Trash2,
     Upload
   } from 'lucide-svelte';
@@ -92,12 +93,21 @@
         &middot; {data.total} {basicPlural('photo', data.total)} from every group
       </p>
     </div>
-    <a
-      href="/upload/trips/{data.trip.id}"
-      class="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold {secondary}"
-    >
-      <Upload class="size-4" /> Upload page
-    </a>
+    <div class="flex items-center gap-2">
+      <a
+        href="/admin/trips/{data.trip.id}/captions"
+        data-testid="trip-captions-link"
+        class="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold {secondary}"
+      >
+        <MessageSquareText class="size-4" /> Captions
+      </a>
+      <a
+        href="/upload/trips/{data.trip.id}"
+        class="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold {secondary}"
+      >
+        <Upload class="size-4" /> Upload page
+      </a>
+    </div>
   </div>
 
   <!-- Every group's photos, as a ZIP laid out trip > day > group -- the same converted JPEGs

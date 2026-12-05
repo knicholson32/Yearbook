@@ -20,7 +20,6 @@ export const load = async ({ params, locals }) => {
       const taken = new Date(image.date * 1000);
       return {
         id: image.id,
-        caption: image.caption,
         hex: image.hex,
         date: image.date,
         capturedYear: taken.getUTCFullYear(),

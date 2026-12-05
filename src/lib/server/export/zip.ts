@@ -64,7 +64,7 @@ interface Entry {
  * Make a path safe to appear inside an archive.
  *
  * Anything that could escape the extraction directory or upset a consumer is replaced:
- * separators are kept only where we put them, so a caption or a family label cannot invent
+ * separators are kept only where we put them, so a trip name or a family label cannot invent
  * a new directory level or walk upwards.
  */
 export const sanitizeSegment = (segment: string): string => {

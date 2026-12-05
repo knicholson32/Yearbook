@@ -28,7 +28,6 @@ export const load = async ({ params, locals }) => {
     orderBy: [{ sort: 'asc' }, { date: 'asc' }],
     select: {
       id: true,
-      caption: true,
       date: true,
       hex: true,
       isHDR: true,
@@ -84,7 +83,6 @@ export const load = async ({ params, locals }) => {
     const person = image.uploadedBy.person;
     return {
       id: image.id,
-      caption: image.caption,
       date: image.date,
       hex: image.hex,
       isHDR: image.isHDR,

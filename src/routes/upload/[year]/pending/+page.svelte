@@ -64,7 +64,7 @@
             src="/api/image/{image.id}/512"
             srcset="/api/image/{image.id}/512 512w, /api/image/{image.id}/768 768w"
             sizes="(min-width: 1024px) 20rem, (min-width: 640px) 45vw, 90vw"
-            alt={image.caption ?? 'Pending photo'}
+            alt="Taken {dateToDateStringFormMonthDayYear(image.date)}"
             loading="lazy"
             class="aspect-4/3 w-full object-cover"
             style="background-color: {image.hex}"

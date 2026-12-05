@@ -42,38 +42,9 @@ export const authorize = async (locals: App.Locals, imageId: string) => {
  * month page and a trip day page share them. Typed against any params for that reason.
  */
 export const commonPhotoActions = {
-  /** Save the caption and the list of people in a photo. */
-  details: async ({ request, locals }) => {
-    const data = await request.formData();
-    const id = data.get('id')?.toString();
-    if (id === undefined || id === '') return fail(400, { message: 'Missing photo id' });
-
-    const { error: denied } = await authorize(locals, id);
-    if (denied !== null) return denied;
-
-    const caption = data.get('caption')?.toString().trim() ?? '';
-    // One `people` entry per tagged person; `set` replaces the whole list in one go.
-    const personIds = data.getAll('people').map((p) => p.toString()).filter((p) => p !== '');
-
-    try {
-      await prisma.image.update({
-        where: { id },
-        data: {
-          caption: caption === '' ? null : caption,
-          includes: { set: personIds.map((personId) => ({ id: personId })) }
-        }
-      });
-    } catch (e) {
-      console.log('Error saving photo details', e);
-      return fail(500, { message: 'Could not save. See logs.' });
-    }
-
-    return { success: true };
-  },
   /**
-   * Save only who is in a photo. The dialog calls this on every tick in the people list, so
-   * tags save as they change; it leaves the caption alone so a half-typed one is not saved
-   * along with them. The caption still goes through `details` and its Save button.
+   * Save who is in a photo. The dialog calls this on every tick in the people list, so tags
+   * save as they change -- there is no Save button behind it.
    */
   tags: async ({ request, locals }) => {
     const data = await request.formData();

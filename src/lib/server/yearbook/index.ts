@@ -64,7 +64,6 @@ export const embedCover = async (id: string, updatedAt: Date, bytes: Uint8Array)
 /** The photo fields the layout and the page need, and nothing else. */
 const PHOTO_SELECT = {
 	id: true,
-	caption: true,
 	hex: true,
 	width: true,
 	height: true,

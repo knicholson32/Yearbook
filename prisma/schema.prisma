@@ -52,7 +52,9 @@ model Image {
   pendingFor   Year? @relation("PendingImages", fields: [pendingForId], references: [id])
   pendingForId Int?
 
-  /// Free-text note about the photo. Who is in it is tracked by `includes`.
+  /// Retired: photos no longer carry captions -- each group writes one per month instead
+  /// (`MonthCaption`). Nothing reads or writes this; it is kept so captions typed before the
+  /// change are not destroyed. Safe to drop in a migration once nobody wants them.
   caption String?
 
   /// Manual position within the month. Ties are broken by `date`.

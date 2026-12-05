@@ -152,8 +152,7 @@
       <div class="mx-auto max-w-5xl space-y-4 px-6 sm:px-10">
         {#each month.blocks as block, index (index)}
           {#if block.kind === 'feature'}
-            <!-- A photo given the page to itself. Its caption sits underneath as a plate
-                 caption would, rather than floating over the image. -->
+            <!-- A photo given the page to itself. -->
             <figure class="feature pt-4 pb-6" data-testid="yearbook-feature">
               <button
                 type="button"
@@ -167,17 +166,12 @@
                   src="/api/image/{block.photo.id}/1024"
                   srcset={srcsetFor(block.photo.id, block.photo.width, 768)}
                   sizes="(min-width: 64rem) 60rem, 100vw"
-                  alt={block.photo.caption ?? ''}
+                  alt=""
                   loading="lazy"
                   class="w-full rounded-sm"
                   style="aspect-ratio: {block.aspect}; object-fit: cover; background-color: {block.photo.hex}"
                 />
               </button>
-              {#if block.photo.caption !== null && block.photo.caption.trim() !== ''}
-                <figcaption class="caption mt-3 max-w-prose text-base leading-relaxed text-gray-700 dark:text-gray-300">
-                  {block.photo.caption}
-                </figcaption>
-              {/if}
             </figure>
           {:else}
             <!-- A justified row: the container carries the row's total aspect, and each
@@ -203,17 +197,12 @@
                       src="/api/image/{item.photo.id}/768"
                       srcset={srcsetFor(item.photo.id, item.photo.width)}
                       sizes="(min-width: 64rem) {Math.round((item.widthPercent / 100) * 60)}rem, 100vw"
-                      alt={item.photo.caption ?? ''}
+                      alt=""
                       loading="lazy"
                       class="size-full rounded-sm object-cover"
                       style="background-color: {item.photo.hex}"
                     />
                   </button>
-                  {#if item.photo.caption !== null && item.photo.caption.trim() !== ''}
-                    <figcaption class="caption mt-2 text-[13px] leading-snug text-gray-600 dark:text-gray-300">
-                      {item.photo.caption}
-                    </figcaption>
-                  {/if}
                 </figure>
               {/each}
             </div>
@@ -292,14 +281,6 @@
     font-feature-settings: 'lnum' 1;
   }
 
-  /* Captions are the book's voice, so they get a serif and a little italic rather than the
-     interface's sans. */
-  .caption {
-    font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman',
-      serif;
-    font-style: italic;
-  }
-
   /*
    * A justified row.
    *
@@ -320,9 +301,6 @@
       flex: var(--grow) 1 0;
       min-width: 0;
       min-height: 0;
-      /* The caption is out of flow so it cannot steal height from the photo and break the
-         row's arithmetic; it hangs just below instead. */
-      position: relative;
     }
 
     .row-item img {
@@ -337,16 +315,10 @@
       width: var(--w);
     }
 
-    .row-item figcaption {
-      position: absolute;
-      top: 100%;
-      left: 0;
-      right: 0;
-    }
   }
 
   /* On a phone a four-across row is unreadable, so rows stop being rows: each photo takes
-     the full width at its own aspect ratio and captions return to normal flow. */
+     the full width at its own aspect ratio. */
   @media (max-width: 39.999rem) {
     .row {
       display: flex;

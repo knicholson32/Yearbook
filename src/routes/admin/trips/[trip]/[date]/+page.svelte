@@ -268,7 +268,7 @@
                 src="/api/image/{image.id}/512"
                 srcset="/api/image/{image.id}/512 512w, /api/image/{image.id}/768 768w, /api/image/{image.id}/1024 1024w"
                 sizes="(min-width: 64rem) 15rem, (min-width: 40rem) 24vw, 45vw"
-                alt={image.caption ?? 'Photo'}
+                alt="Taken {dateToDateStringFormMonthDayYear(image.date)}"
                 loading="lazy"
                 class="aspect-square w-full object-cover transition duration-300 group-hover:brightness-90"
                 style="background-color: {image.hex}"
